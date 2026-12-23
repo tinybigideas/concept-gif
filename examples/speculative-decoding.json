@@ -1,0 +1,13 @@
+{
+  "title": "Speculative decoding",
+  "template": "flow",
+  "steps": [
+    "Draft model",
+    "Propose",
+    "Verify once",
+    "Accept"
+  ],
+  "caption": "draft fast, verify once",
+  "fps": 20,
+  "duration": 6
+}

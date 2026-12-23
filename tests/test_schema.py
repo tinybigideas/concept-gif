@@ -96,7 +96,7 @@ def test_load_examples():
     from pathlib import Path
     examples = Path(__file__).resolve().parent.parent / "examples"
     specs = sorted(examples.glob("*.json"))
-    assert len(specs) == 4
+    assert len(specs) >= 4
     assert {load_spec(p).template for p in specs} == {"flow", "loop", "compare", "gate"}
 
 

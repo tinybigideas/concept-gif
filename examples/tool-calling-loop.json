@@ -1,0 +1,13 @@
+{
+  "title": "Tool-calling loop",
+  "template": "loop",
+  "steps": [
+    "Think",
+    "Call tool",
+    "Read result",
+    "Update plan"
+  ],
+  "caption": "model acts via tools, not guesses",
+  "fps": 20,
+  "duration": 6
+}

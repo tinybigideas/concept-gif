@@ -1,0 +1,26 @@
+{
+  "title": "Eval gate",
+  "template": "gate",
+  "gate": "tests + lint",
+  "items": [
+    {
+      "label": "tested fix",
+      "passes": true
+    },
+    {
+      "label": "lucky guess",
+      "passes": false
+    },
+    {
+      "label": "broken change",
+      "passes": false
+    },
+    {
+      "label": "clean change",
+      "passes": true
+    }
+  ],
+  "caption": "prove every gate can fail",
+  "fps": 20,
+  "duration": 6
+}

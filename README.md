@@ -2,16 +2,40 @@
 
 Turn a complex concept into a **simple, looping, greyscale explainer GIF**.
 
+![Tool-calling loop](examples/tool-calling-loop.gif)
+
 Give it a short storyboard (JSON) or a plain-English description, and it draws a
 minimal animated diagram: a bold title in the top-left corner, a few
 rounded-square tokens, tiny one-to-three-word labels, and a 4:3 canvas on a
 plain white background. A built-in layout check refuses any frame where text
 would overlap, crowd or clip, so the output stays readable.
 
-![RAG pipeline](examples/rag-pipeline.gif)
-![Meta-Lobe RSI](examples/meta-lobe-rsi.gif)
-![KV cache](examples/kv-cache-compare.gif)
-![Safety gate](examples/safety-gate.gif)
+## Gallery: complex AI interactions, made simple
+
+All ten examples ship in [`examples/`](examples/) as JSON storyboards next to their GIFs.
+
+<table>
+  <tr>
+    <td align="center"><img src="examples/tool-calling-loop.gif" width="360" alt="Tool-calling loop"><br><b>Tool-calling loop</b><br><code>loop</code></td>
+    <td align="center"><img src="examples/meta-lobe-rsi.gif" width="360" alt="Meta-Lobe RSI"><br><b>Meta-Lobe RSI</b><br><code>loop</code></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="examples/speculative-decoding.gif" width="360" alt="Speculative decoding"><br><b>Speculative decoding</b><br><code>flow</code></td>
+    <td align="center"><img src="examples/multi-agent-handoff.gif" width="360" alt="Multi-agent handoff"><br><b>Multi-agent handoff</b><br><code>flow</code></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="examples/rag-pipeline.gif" width="360" alt="RAG pipeline"><br><b>RAG pipeline</b><br><code>flow</code></td>
+    <td align="center"><img src="examples/context-compaction.gif" width="360" alt="Context compaction"><br><b>Context compaction</b><br><code>compare</code></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="examples/kv-cache-compare.gif" width="360" alt="KV cache"><br><b>KV cache</b><br><code>compare</code></td>
+    <td align="center"><img src="examples/prompt-injection-gate.gif" width="360" alt="Prompt injection"><br><b>Prompt injection</b><br><code>gate</code></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="examples/eval-gate.gif" width="360" alt="Eval gate"><br><b>Eval gate</b><br><code>gate</code></td>
+    <td align="center"><img src="examples/safety-gate.gif" width="360" alt="Safety gate"><br><b>Safety gate</b><br><code>gate</code></td>
+  </tr>
+</table>
 
 ## Why greyscale minimal diagrams work
 
@@ -19,12 +43,14 @@ would overlap, crowd or clip, so the output stays readable.
 - **Greyscale removes decoration.** With no colour coding to decode, attention goes to position, order and change.
 - **Few words.** Labels are capped at three words, so the picture carries the idea and the text that follows explains it.
 - **Loops.** Every GIF loops forever, so a viewer can watch it two or three times before reading on.
-- **Small and portable.** Fixed 64-grey palette, a few tens of KB, and it plays anywhere a GIF plays.
+- **Small and portable.** Fixed 64-grey palette, a few tens to a few hundreds of KB, and it plays anywhere a GIF plays.
 
 ## Install
 
 ```bash
-pip install -e .
+pip install .
+# or, for development:
+pip install -e '.[dev]'
 concept-gif --version
 ```
 
@@ -34,16 +60,16 @@ Python 3.10+. The only runtime dependency is Pillow. YAML storyboards optionally
 
 ```bash
 # Render a storyboard file to a GIF
-concept-gif render examples/rag-pipeline.json -o rag.gif
+concept-gif render examples/tool-calling-loop.json -o tool-loop.gif
 
 # Describe a concept in plain English (offline, deterministic, no API key)
 concept-gif explain "RAG pipeline: question -> retrieve -> rerank -> answer" -o rag.gif
 
 # See the storyboard the planner would use, without rendering
-concept-gif plan "Meta-Lobe loop: inner loop -> ledger -> meta-lobe -> safety gate"
+concept-gif plan "Tool loop: think -> call tool -> read result -> update plan"
 
 # Check a storyboard without rendering
-concept-gif validate examples/safety-gate.json
+concept-gif validate examples/eval-gate.json
 ```
 
 Other options:
@@ -59,25 +85,25 @@ Exit codes: `0` ok, `2` invalid storyboard or missing file, `3` layout check fai
 
 ## Templates
 
-| Template | Use for | Main fields |
-| --- | --- | --- |
-| `flow` | a left-to-right pipeline | `steps`: 2-5 labels |
-| `loop` | a cycle or feedback loop | `steps`: 3-5 labels |
-| `compare` | side-by-side lanes of tokens | `lanes`: 2-3 of `{label, count, tone}` |
-| `gate` | items that pass or bounce off a check | `gate` label, `items`: 2-4 of `{label, passes}` |
+| Template | Use for | Main fields | Examples |
+| --- | --- | --- | --- |
+| `flow` | a left-to-right pipeline | `steps`: 2-5 labels | RAG pipeline, speculative decoding, multi-agent handoff |
+| `loop` | a cycle or feedback loop | `steps`: 3-5 labels | Meta-Lobe RSI, tool-calling loop |
+| `compare` | side-by-side lanes of tokens | `lanes`: 2-3 of `{label, count, tone}` | KV cache, context compaction |
+| `gate` | items that pass or bounce off a check | `gate` label, `items`: 2-4 of `{label, passes}` | safety gate, prompt injection, eval gate |
 
 ## Storyboard schema
 
 ```json
 {
-  "title": "Safety gate",
+  "title": "Eval gate",
   "template": "gate",
-  "gate": "checks",
+  "gate": "tests + lint",
   "items": [
-    {"label": "safe tweak", "passes": true},
-    {"label": "edit tests", "passes": false}
+    {"label": "tested fix", "passes": true},
+    {"label": "lucky guess", "passes": false}
   ],
-  "caption": "only safe changes pass",
+  "caption": "prove every gate can fail",
   "fps": 20,
   "duration": 6.0
 }

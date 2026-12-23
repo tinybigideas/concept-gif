@@ -1,0 +1,13 @@
+{
+  "title": "Multi-agent handoff",
+  "template": "flow",
+  "steps": [
+    "Planner",
+    "Specialist",
+    "Verifier",
+    "Output"
+  ],
+  "caption": "narrow roles beat one giant prompt",
+  "fps": 20,
+  "duration": 6
+}
