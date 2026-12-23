@@ -1,109 +1,186 @@
 # concept-gif
 
 Turn a complex concept into a **simple, looping, greyscale explainer GIF**.
+Plain English or a tiny JSON storyboard in, minimal animated diagram out — offline, with one dependency.
 
-![Speculative decoding](examples/speculative-decoding.gif)
+![Speculative decoding: a small model drafts tokens fast, a big model checks them in parallel](examples/speculative-decoding.gif)
 
-Give it a short storyboard (JSON) or a plain-English description, and it draws a
-minimal animated diagram: a bold title in the top-left corner, crisp greyscale
-geometry, tiny one-to-three-word labels, and a 4:3 canvas on a plain white
-background. A built-in layout check refuses any frame where text would overlap,
-crowd or clip, so the output stays readable.
+Every GIF uses the same quiet style: a bold title in the top-left corner, crisp greyscale
+geometry, tiny one-to-three-word labels, and a 4:3 white canvas. A built-in layout check
+refuses any frame where text would overlap, crowd or clip, so the output stays readable.
 
-## Gallery: 11 distinct templates, zero lookalikes
-
-All eleven examples ship in [`examples/`](examples/) as JSON storyboards next to their GIFs — each using its own visual mechanism.
-
-<table>
-  <tr>
-    <td align="center"><img src="examples/mixture-of-experts.gif" width="360" alt="Mixture of experts"><br><b>Mixture of experts</b><br><code>experts</code></td>
-    <td align="center"><img src="examples/speculative-decoding.gif" width="360" alt="Speculative decoding"><br><b>Speculative decoding</b><br><code>speculate</code></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="examples/sliding-window.gif" width="360" alt="Sliding window"><br><b>Sliding window</b><br><code>window</code></td>
-    <td align="center"><img src="examples/quantisation.gif" width="360" alt="Quantization"><br><b>Quantization</b><br><code>compress</code></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="examples/continuous-batching.gif" width="360" alt="Continuous batching"><br><b>Continuous batching</b><br><code>batch</code></td>
-    <td align="center"><img src="examples/prompt-caching.gif" width="360" alt="Prompt caching"><br><b>Prompt caching</b><br><code>cache</code></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="examples/model-routing.gif" width="360" alt="Model routing"><br><b>Model routing</b><br><code>route</code></td>
-    <td align="center"><img src="examples/kv-cache-compare.gif" width="360" alt="KV cache"><br><b>KV cache</b><br><code>compare</code></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="examples/meta-lobe-rsi.gif" width="360" alt="Meta-Lobe RSI"><br><b>Meta-Lobe RSI</b><br><code>loop</code></td>
-    <td align="center"><img src="examples/safety-gate.gif" width="360" alt="Safety gate"><br><b>Safety gate</b><br><code>gate</code></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><img src="examples/rag-pipeline.gif" width="360" alt="RAG pipeline"><br><b>RAG pipeline</b><br><code>flow</code></td>
-  </tr>
-</table>
-
-## Why greyscale minimal diagrams work
-
-- **One thing moves at a time.** Motion shows the order of events without arrows and paragraphs.
-- **Greyscale removes decoration.** With no colour coding to decode, attention goes to position, order and change.
-- **Few words.** Labels are capped at three words, so the picture carries the idea and the text that follows explains it.
-- **Loops.** Every GIF loops forever, so a viewer can watch it two or three times before reading on.
-- **Small and portable.** Fixed 64-grey palette, a few tens to a few hundreds of KB, and it plays anywhere a GIF plays.
+**Contents:** [Install](#install) · [Quickstart](#quickstart--3-ways-to-make-a-gif) · [All 11 templates](#all-11-templates) · [Storyboard schema](#storyboard-schema) · [CLI reference](#cli-reference) · [Python API](#python-api) · [Why greyscale](#why-greyscale-minimal-diagrams-work) · [Tests](#running-tests) · [Licence](#licence)
 
 ## Install
 
 ```bash
+git clone https://github.com/tinybigideas/concept-gif.git
+cd concept-gif
 pip install .
-# or, for development:
+```
+
+For development (adds pytest and PyYAML):
+
+```bash
 pip install -e '.[dev]'
 concept-gif --version
 ```
 
-Python 3.10+. The only runtime dependency is Pillow. YAML storyboards optionally need `pip install 'concept-gif[yaml]'`.
+**Zero bloat:** Python 3.10+ and a single runtime dependency, [Pillow](https://python-pillow.org/).
+YAML storyboards optionally need `pip install 'concept-gif[yaml]'`. No API key is needed unless you choose to use a model.
 
-## Quickstart
+## Quickstart — 3 ways to make a GIF
 
-```bash
-# Render a storyboard file to a GIF
-concept-gif render examples/speculative-decoding.json -o speculative.gif
+### 1. From plain English, offline
 
-# Describe a concept in plain English (offline, deterministic, no API key)
-concept-gif explain "how mixture of experts works" -o moe.gif
-concept-gif explain "RAG pipeline: question -> retrieve -> rerank -> answer" -o rag.gif
-
-# See the storyboard the planner would use, without rendering
-concept-gif plan "how sliding window attention works"
-
-# Check a storyboard without rendering
-concept-gif validate examples/quantisation.json
-```
-
-Other options:
+No model, no API key, deterministic. The offline planner reads keywords and arrows and picks a template and labels for you.
 
 ```bash
-concept-gif explain "photosynthesis" --template loop -o p.gif   # force a template
-concept-gif explain - -o p.gif < notes.txt                       # read the description from stdin
-concept-gif explain "kv cache vs no cache" --save-spec kv.json   # keep the storyboard
-concept-gif render spec.json -o big.gif --scale 4                # 1056x792 (default scale 3 = 792x594)
+concept-gif explain "how model routing works" -o model-routing.gif
 ```
 
-Exit codes: `0` ok, `2` invalid storyboard or missing file, `3` layout check failed.
+![Model routing: easy requests go to a small model, hard ones to a big model](examples/model-routing.gif)
 
-## Templates
+Want to see the storyboard it chose? Use `plan`, or keep it with `--save-spec`:
 
-| Template | Visual mechanism | Main fields | Example |
-| --- | --- | --- | --- |
-| `batch` | parallel slot lanes refilling immediately | `slots` (2-5), `lengths` | Continuous batching |
-| `experts` | fan-out to N expert bars, only top-k active | `experts` (4-8), `active` (1-3) | Mixture of experts |
-| `speculate` | small draft burst + big parallel verify comb | `draft`, `verify`, `tokens`, `accepted` | Speculative decoding |
-| `compress` | high-precision grid shrinking + memory bar | `before`, `after`, `ratio`, `bar_label` | Quantization |
-| `window` | sliding frame + curved look-back arcs | `tokens` (7-11), `window` (3-5) | Sliding window |
-| `cache` | shared cached prefix bracket + latency bars | `prefix`, `suffix`, `prefix_label`, `runs` | Prompt caching |
-| `route` | diamond router splitting easy vs hard | `easy_label`, `hard_label`, `small_label`, `big_label` | Model routing |
-| `compare` | side-by-side token lanes | `lanes`: 2-3 of `{label, count, tone}` | KV cache |
-| `loop` | cyclic orbit with feedback | `steps`: 3-5 labels | Meta-Lobe RSI |
-| `gate` | items passing or bouncing off a check | `gate` label, `items`: 2-4 of `{label, passes}` | Safety gate |
-| `flow` | left-to-right pipeline | `steps`: 2-5 labels | RAG pipeline |
+```bash
+concept-gif plan "how model routing works"
+concept-gif explain "how model routing works" --save-spec model-routing.json -o model-routing.gif
+```
 
-## Storyboard schema
+Force a template when the wording is ambiguous:
+
+```bash
+concept-gif explain "Meta-Lobe RSI: inner loop -> ledger -> meta-lobe -> safety gate" --template loop -o loop.gif
+```
+
+### 2. From a short JSON or YAML storyboard
+
+For full control, write the storyboard yourself and render it. This is the whole of [`examples/rag-pipeline.json`](examples/rag-pipeline.json):
+
+```json
+{
+  "title": "RAG pipeline",
+  "template": "flow",
+  "steps": ["Question", "Retrieve", "Rerank", "Answer"],
+  "caption": "look it up, then answer"
+}
+```
+
+```bash
+concept-gif render examples/rag-pipeline.json -o rag-pipeline.gif
+```
+
+![RAG pipeline: Question, Retrieve, Rerank, Answer](examples/rag-pipeline.gif)
+
+The same storyboard in YAML (needs the `yaml` extra):
+
+```yaml
+title: RAG pipeline
+template: flow
+steps: [Question, Retrieve, Rerank, Answer]
+caption: look it up, then answer
+```
+
+```bash
+concept-gif render rag-pipeline.yaml -o rag-pipeline.gif
+concept-gif validate examples/rag-pipeline.json     # check without rendering
+```
+
+### 3. Using a local Ollama or OpenAI-compatible model
+
+For richer plans from loose descriptions, point `explain` or `plan` at any OpenAI-compatible chat endpoint. The model's JSON reply goes through the same strict validator; if the endpoint is unavailable or the reply is invalid, the offline planner is used instead.
+
+```bash
+# Local Ollama
+concept-gif explain "Meta-Lobe RSI: an inner loop writes to a ledger, a meta-lobe proposes changes, and a safety gate advises only" \
+  --model llama3.2 --base-url http://localhost:11434/v1 \
+  --save-spec meta-lobe-rsi.json -o meta-lobe-rsi.gif
+
+# Hosted API
+export CONCEPT_GIF_API_KEY=...   # or OPENAI_API_KEY
+concept-gif explain "how a self-improving agent loop is kept safe" --model gpt-4o-mini -o loop.gif
+```
+
+A model (or your own hand-written storyboard) can produce [`examples/meta-lobe-rsi.json`](examples/meta-lobe-rsi.json), which renders as:
+
+```bash
+concept-gif render examples/meta-lobe-rsi.json -o meta-lobe-rsi.gif
+```
+
+![Meta-Lobe RSI: Inner loop, Ledger, Meta-Lobe and Safety gate around a cycle](examples/meta-lobe-rsi.gif)
+
+> Tip: `--save-spec` keeps the storyboard a model produced, so you can tweak a label and re-render without calling the model again.
+
+## All 11 templates
+
+Each template draws a different visual mechanism, so different ideas don't end up looking the same.
+Every example below ships in [`examples/`](examples/) as a `.json` storyboard next to its `.gif`.
+Copy a storyboard, change the labels, and render it.
+
+| Template | Use it for | Example |
+| --- | --- | --- |
+| [`batch`](#batch--continuous-batching) | parallel slots that refill as work finishes | Continuous batching |
+| [`experts`](#experts--mixture-of-experts) | fan-out where only a few of many parts activate | Mixture of experts |
+| [`speculate`](#speculate--speculative-decoding) | a fast guesser checked by a slower verifier | Speculative decoding |
+| [`compress`](#compress--quantization) | something shrinking, with a before/after cost | Quantization |
+| [`window`](#window--sliding-window) | attention or lookup limited to recent items | Sliding window |
+| [`cache`](#cache--prompt-caching) | reusing a shared prefix across runs | Prompt caching |
+| [`route`](#route--model-routing) | splitting work between a cheap and an expensive path | Model routing |
+| [`compare`](#compare--kv-cache) | two or three lanes side by side | KV cache |
+| [`gate`](#gate--safety-gate) | items passing or bouncing off a check | Safety gate |
+| [`loop`](#loop--meta-lobe-rsi) | a cycle with feedback | Meta-Lobe RSI |
+| [`flow`](#flow--rag-pipeline) | a left-to-right sequence of steps | RAG pipeline |
+
+### `batch` — Continuous batching
+
+**When to use:** parallel workers or slots where finished work is replaced straight away, instead of waiting for a whole batch.
+
+![Continuous batching: finished slots refill immediately](examples/continuous-batching.gif)
+
+```json
+{
+  "title": "Continuous batching",
+  "template": "batch",
+  "slots": 4,
+  "lengths": [8, 14, 10, 6],
+  "caption": "finished slots refill immediately"
+}
+```
+
+`slots`: 2-5 lanes. `lengths`: relative length of each slot's first job.
+
+```bash
+concept-gif render examples/continuous-batching.json -o continuous-batching.gif
+```
+
+### `experts` — Mixture of experts
+
+**When to use:** a router sends each input to only a few of many specialists, so most capacity stays idle.
+
+![Mixture of experts: only 2 of 8 experts fire](examples/mixture-of-experts.gif)
+
+```json
+{
+  "title": "Mixture of experts",
+  "template": "experts",
+  "experts": 8,
+  "active": 2,
+  "caption": "only 2 of 8 experts fire"
+}
+```
+
+`experts`: 4-8. `active`: 1-3.
+
+```bash
+concept-gif render examples/mixture-of-experts.json -o mixture-of-experts.gif
+```
+
+### `speculate` — Speculative decoding
+
+**When to use:** a cheap, fast draft is checked in one pass by a slower, more accurate verifier; some guesses are kept, the rest thrown away. This is the hero GIF at the [top of this page](#concept-gif).
+
+![Speculative decoding: small drafts fast, big checks in parallel](examples/speculative-decoding.gif)
 
 ```json
 {
@@ -113,46 +190,245 @@ Exit codes: `0` ok, `2` invalid storyboard or missing file, `3` layout check fai
   "verify": "big",
   "tokens": 5,
   "accepted": 3,
-  "caption": "small drafts fast, big checks in parallel",
-  "fps": 20,
-  "duration": 6.0
+  "caption": "small drafts fast, big checks in parallel"
 }
 ```
 
-Limits keep every GIF simple:
-
-- `title`: required, at most 5 words and 32 characters.
-- Labels: at most 3 words and 18 characters.
-- `caption`: optional, at most 7 words and 44 characters.
-- `fps`: 10-25 (default 20). `duration`: 2-12 seconds (default 6).
-- Unknown fields are rejected, and every problem is reported at once.
-
-Labels are also limited by width: if a label is too wide for its box, or would
-collide with something else, rendering stops with a layout error instead of
-drawing an unreadable frame.
-
-## Planner: offline and LLM
-
-Without `--model`, `explain` and `plan` use the offline planner. It reads arrows
-(`a -> b -> c`), bullet or numbered lists, comma-separated steps and keywords
-(`mixture of experts`, `speculative`, `sliding window`, `quantization`,
-`continuous batching`, `prompt caching`, `model routing`, `vs`, `loop`,
-`gate`, ...) to choose a template and labels.
-
-For richer plans, point it at any OpenAI-compatible chat endpoint:
+`draft` / `verify`: labels for the two models. `tokens`: drafted tokens. `accepted`: how many pass.
 
 ```bash
-# Hosted API
-export CONCEPT_GIF_API_KEY=...   # or OPENAI_API_KEY
-concept-gif explain "how speculative decoding works" --model gpt-4o-mini -o spec.gif
-
-# Local Ollama
-concept-gif explain "how speculative decoding works" --model llama3.2 \
-  --base-url http://localhost:11434/v1 -o spec.gif
+concept-gif render examples/speculative-decoding.json -o speculative-decoding.gif
 ```
 
-The model's JSON reply goes through the same strict validator. If the endpoint
-is unavailable or the reply is invalid, the offline planner is used instead.
+### `compress` — Quantization
+
+**When to use:** precision or size is reduced, and you want to show the saving (here, memory).
+
+![Quantization: fewer bits per weight, 4x less memory](examples/quantisation.gif)
+
+```json
+{
+  "title": "Quantization",
+  "template": "compress",
+  "before": "16-bit",
+  "after": "4-bit",
+  "ratio": 4,
+  "bar_label": "memory",
+  "caption": "fewer bits per weight, 4x less memory"
+}
+```
+
+`before` / `after`: labels on the two grids. `ratio`: how much the bar shrinks. `bar_label`: what the bar measures.
+
+```bash
+concept-gif render examples/quantisation.json -o quantisation.gif
+```
+
+### `window` — Sliding window
+
+**When to use:** each step only looks back over a fixed number of recent items, and the window moves along.
+
+![Sliding window: only looks back 4 tokens](examples/sliding-window.gif)
+
+```json
+{
+  "title": "Sliding window",
+  "template": "window",
+  "tokens": 9,
+  "window": 5,
+  "caption": "only looks back 4 tokens"
+}
+```
+
+`tokens`: 7-11. `window`: 3-5.
+
+```bash
+concept-gif render examples/sliding-window.json -o sliding-window.gif
+```
+
+### `cache` — Prompt caching
+
+**When to use:** repeated requests share a prefix that is computed once and reused, so only the tail is new work.
+
+![Prompt caching: reuse shared prefix, compute only the tail](examples/prompt-caching.gif)
+
+```json
+{
+  "title": "Prompt caching",
+  "template": "cache",
+  "prefix": 6,
+  "suffix": 2,
+  "prefix_label": "cached",
+  "runs": ["1st ask", "2nd ask", "3rd ask"],
+  "caption": "reuse shared prefix, compute only the tail"
+}
+```
+
+`prefix` / `suffix`: token counts. `runs`: labels for each repeated request.
+
+```bash
+concept-gif render examples/prompt-caching.json -o prompt-caching.gif
+```
+
+### `route` — Model routing
+
+**When to use:** a decision point sends easy work down a cheap path and hard work down an expensive one.
+
+![Model routing: small model first, big only when hard](examples/model-routing.gif)
+
+```json
+{
+  "title": "Model routing",
+  "template": "route",
+  "easy_label": "easy",
+  "hard_label": "hard",
+  "small_label": "small",
+  "big_label": "big",
+  "caption": "small model first, big only when hard"
+}
+```
+
+`easy_label` / `hard_label`: the two kinds of request. `small_label` / `big_label`: the two destinations.
+
+```bash
+concept-gif render examples/model-routing.json -o model-routing.gif
+```
+
+### `compare` — KV cache
+
+**When to use:** two or three versions of the same process side by side, so the difference in progress is obvious.
+
+![KV cache: with and without, side by side](examples/kv-cache-compare.gif)
+
+```json
+{
+  "title": "KV cache",
+  "template": "compare",
+  "lanes": [
+    {"label": "without", "count": 6, "tone": "light"},
+    {"label": "with", "count": 9, "tone": "light"}
+  ]
+}
+```
+
+`lanes`: 2-3 lanes, each with a `label`, a token `count` and a `tone`.
+
+```bash
+concept-gif render examples/kv-cache-compare.json -o kv-cache-compare.gif
+```
+
+### `gate` — Safety gate
+
+**When to use:** candidates are checked one by one; some pass through, others bounce off.
+
+![Safety gate: safe changes pass, a change to the tests is rejected](examples/safety-gate.gif)
+
+```json
+{
+  "title": "Safety gate",
+  "template": "gate",
+  "gate": "checks",
+  "items": [
+    {"label": "safe tweak", "passes": true},
+    {"label": "edit tests", "passes": false},
+    {"label": "lower limit", "passes": true}
+  ]
+}
+```
+
+`gate`: label on the barrier. `items`: 2-4 items, each with a `label` and `passes` (true/false).
+
+```bash
+concept-gif render examples/safety-gate.json -o safety-gate.gif
+```
+
+### `loop` — Meta-Lobe RSI
+
+**When to use:** a repeating cycle where the output feeds back into the next round.
+
+![Meta-Lobe RSI: advise only, never change tests](examples/meta-lobe-rsi.gif)
+
+```json
+{
+  "title": "Meta-Lobe RSI",
+  "template": "loop",
+  "steps": ["Inner loop", "Ledger", "Meta-Lobe", "Safety gate"],
+  "caption": "advise only, never change tests"
+}
+```
+
+`steps`: 3-5 labels around the cycle.
+
+```bash
+concept-gif render examples/meta-lobe-rsi.json -o meta-lobe-rsi.gif
+```
+
+### `flow` — RAG pipeline
+
+**When to use:** a straightforward sequence of steps from input to output.
+
+![RAG pipeline: look it up, then answer](examples/rag-pipeline.gif)
+
+```json
+{
+  "title": "RAG pipeline",
+  "template": "flow",
+  "steps": ["Question", "Retrieve", "Rerank", "Answer"],
+  "caption": "look it up, then answer"
+}
+```
+
+`steps`: 2-5 labels, left to right.
+
+```bash
+concept-gif render examples/rag-pipeline.json -o rag-pipeline.gif
+```
+
+## Storyboard schema
+
+Common fields for every template:
+
+- `title`: required, at most 5 words and 32 characters.
+- `template`: required, one of the 11 names above.
+- `caption`: optional, at most 7 words and 44 characters.
+- `fps`: 10-25 (default 20). `duration`: 2-12 seconds (default 6).
+- Labels: at most 3 words and 18 characters.
+- Unknown fields are rejected, and every problem is reported at once.
+
+Labels are also limited by width: if a label is too wide for its box, or would collide
+with something else, rendering stops with a layout error instead of drawing an unreadable frame.
+
+## CLI reference
+
+```text
+concept-gif [-h] [--version] {render,explain,plan,validate} ...
+```
+
+| Command | What it does | Example |
+| --- | --- | --- |
+| `render SPEC -o OUT.gif [--scale {1,2,3,4}]` | Render a JSON or YAML storyboard to a GIF | `concept-gif render examples/sliding-window.json -o window.gif` |
+| `explain TEXT -o OUT.gif [options]` | Turn a plain-English description into a GIF | `concept-gif explain "how prompt caching works" -o cache.gif` |
+| `plan TEXT [options]` | Print the storyboard JSON for a description, without rendering | `concept-gif plan "how mixture of experts works"` |
+| `validate SPEC` | Check a storyboard and report every problem | `concept-gif validate examples/quantisation.json` |
+
+Options for `explain` and `plan`:
+
+| Option | Meaning |
+| --- | --- |
+| `--template NAME` | Force one of the 11 templates |
+| `--model NAME` | Use an OpenAI-compatible chat model (omit for the offline planner) |
+| `--base-url URL` | API base URL, e.g. `http://localhost:11434/v1` (or set `CONCEPT_GIF_API_URL`) |
+| `--save-spec FILE` | (`explain` only) also write the storyboard JSON |
+| `--scale {1,2,3,4}` | (`explain` and `render`) output scale over the 264x198 base; default 3 = 792x594, 4 = 1056x792 |
+
+More `explain` tricks:
+
+```bash
+concept-gif explain - -o p.gif < notes.txt              # read the description from stdin
+concept-gif explain "kv cache vs no cache" -o kv.gif    # "vs" picks the compare template
+```
+
+Exit codes: `0` ok, `2` invalid storyboard or missing file, `3` layout check failed.
 
 ## Python API
 
@@ -163,6 +439,8 @@ render_gif(load_spec("examples/mixture-of-experts.json"), "moe.gif")
 render_gif(plan_offline("how sliding window attention works"), "window.gif")
 ```
 
+`load_spec` and `validate` raise `SpecError`; `render_gif` raises `LayoutError` if a frame fails the layout check.
+
 ## How it works
 
 1. **Validate** the storyboard against the schema limits.
@@ -170,7 +448,15 @@ render_gif(plan_offline("how sliding window attention works"), "window.gif")
 3. **Check** every frame: no text overlap, no label outside its box, nothing clipped.
 4. **Encode** a looping GIF with a fixed grey palette. Identical consecutive frames are merged, and their delays are added together, so the total loop length always equals `duration`.
 
-## Tests
+## Why greyscale minimal diagrams work
+
+- **One thing moves at a time.** Motion shows the order of events without arrows and paragraphs.
+- **Greyscale removes decoration.** With no colour coding to decode, attention goes to position, order and change.
+- **Few words.** Labels are capped at three words, so the picture carries the idea and the text that follows explains it.
+- **Loops.** Every GIF loops forever, so a viewer can watch it two or three times before reading on.
+- **Small and portable.** Fixed 64-grey palette, a few tens to a few hundreds of KB, and it plays anywhere a GIF plays.
+
+## Running tests
 
 ```bash
 pip install -e '.[dev]'
