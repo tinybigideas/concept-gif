@@ -9,7 +9,7 @@ Every GIF uses the same quiet style: a bold title in the top-left corner, crisp 
 geometry, tiny one-to-three-word labels, and a 4:3 white canvas. A built-in layout check
 refuses any frame where text would overlap, crowd or clip, so the output stays readable.
 
-**Contents:** [Install](#install) · [Quickstart](#quickstart--3-ways-to-make-a-gif) · [All 11 templates](#all-11-templates) · [Storyboard schema](#storyboard-schema) · [CLI reference](#cli-reference) · [Python API](#python-api) · [Why greyscale](#why-greyscale-minimal-diagrams-work) · [Tests](#running-tests) · [Licence](#licence)
+**Contents:** [Install](#install) · [Quickstart](#quickstart--3-ways-to-make-a-gif) · [All 11 templates](#all-11-templates) · [Popular AI & CS concept examples](#popular-ai--cs-concept-examples) · [Storyboard schema](#storyboard-schema) · [CLI reference](#cli-reference) · [Python API](#python-api) · [Why greyscale](#why-greyscale-minimal-diagrams-work) · [Tests](#running-tests) · [Licence](#licence)
 
 ## Install
 
@@ -384,12 +384,134 @@ concept-gif render examples/meta-lobe-rsi.json -o meta-lobe-rsi.gif
 concept-gif render examples/rag-pipeline.json -o rag-pipeline.gif
 ```
 
+## Popular AI & CS concept examples
+
+Six more templates, each drawn for one widely shared idea. Every example ships in [`examples/`](examples/)
+as a `.json` storyboard next to its `.gif`. These templates need only a `title` (plus an optional `caption`).
+
+| Template | What it shows | Example |
+| --- | --- | --- |
+| [`attention`](#attention--self-attention-q-k-v) | a query scoring keys, then mixing values by those weights | Self-attention Q K V |
+| [`diffusion`](#diffusion--diffusion-denoising) | noise removed step by step until a clean image appears | Diffusion denoising |
+| [`lora`](#lora--lora-fine-tuning) | frozen base weights plus a tiny trainable low-rank pair | LoRA fine-tuning |
+| [`rlhf`](#rlhf--rlhf-reward-loop) | candidate answers scored by a reward model, policy updated | RLHF reward loop |
+| [`backprop`](#backprop--backpropagation) | forward activations, then gradients flowing back to update weights | Backpropagation |
+| [`bpe`](#bpe--bpe-tokenisation) | frequent character pairs merging into subword tokens | BPE tokenisation |
+
+### `attention` — Self-attention Q K V
+
+**When to use:** each token looks at every other token, gives the relevant ones more weight, and blends their values.
+
+```json
+{
+  "title": "Self-attention Q K V",
+  "template": "attention",
+  "caption": "query weighs keys, mixes values"
+}
+```
+
+```bash
+concept-gif render examples/self-attention.json -o self-attention.gif
+```
+
+![Self-attention: the query "it" scores every key, attending most to "cat", then mixes the values by those weights into the output](examples/self-attention.gif)
+
+### `diffusion` — Diffusion denoising
+
+**When to use:** a generative model starts from pure noise and removes it step by step to reveal a clean result.
+
+```json
+{
+  "title": "Diffusion denoising",
+  "template": "diffusion",
+  "caption": "noise removed step by step"
+}
+```
+
+```bash
+concept-gif render examples/diffusion-denoising.json -o diffusion-denoising.gif
+```
+
+![Diffusion denoising: a noisy grid is cleaned step by step into a clear image](examples/diffusion-denoising.gif)
+
+### `lora` — LoRA fine-tuning
+
+**When to use:** a large pretrained weight matrix stays frozen while only a small low-rank pair `A x B` is trained and added to it.
+
+```json
+{
+  "title": "LoRA fine-tuning",
+  "template": "lora",
+  "caption": "freeze W, train tiny A x B"
+}
+```
+
+```bash
+concept-gif render examples/lora-finetuning.json -o lora-finetuning.gif
+```
+
+![LoRA fine-tuning: frozen weights W beside a thin trainable matrix A and a wide trainable matrix B, whose product A x B is merged into W + A x B](examples/lora-finetuning.gif)
+
+### `rlhf` — RLHF reward loop
+
+**When to use:** a model proposes several answers, a reward model scores them, and the best one teaches the policy, again and again.
+
+```json
+{
+  "title": "RLHF reward loop",
+  "template": "rlhf",
+  "caption": "score answers, update the policy"
+}
+```
+
+```bash
+concept-gif render examples/rlhf-loop.json -o rlhf-loop.gif
+```
+
+![RLHF reward loop: a prompt produces three candidate answers, the reward model scores them, the best answer updates the policy, and the loop repeats](examples/rlhf-loop.gif)
+
+### `backprop` — Backpropagation
+
+**When to use:** activations flow forward through a network, a loss is measured, and gradients flow backward to update the weights.
+
+```json
+{
+  "title": "Backpropagation",
+  "template": "backprop",
+  "caption": "forward pass, then gradients flow back"
+}
+```
+
+```bash
+concept-gif render examples/backpropagation.json -o backpropagation.gif
+```
+
+![Backpropagation: activations flow left to right to the loss, then gradients flow right to left and the weights are updated](examples/backpropagation.gif)
+
+### `bpe` — BPE tokenisation
+
+**When to use:** text is split into characters and the most frequent neighbouring pairs are merged until compact subword tokens remain.
+
+```json
+{
+  "title": "BPE tokenisation",
+  "template": "bpe",
+  "caption": "frequent pairs merge into subwords"
+}
+```
+
+```bash
+concept-gif render examples/bpe-tokenisation.json -o bpe-tokenisation.gif
+```
+
+![BPE tokenisation: the characters l o w e s t merge pair by pair into low and est, then into the single token lowest](examples/bpe-tokenisation.gif)
+
 ## Storyboard schema
 
 Common fields for every template:
 
 - `title`: required, at most 5 words and 32 characters.
-- `template`: required, one of the 11 names above.
+- `template`: required, one of the 17 template names above.
 - `caption`: optional, at most 7 words and 44 characters.
 - `fps`: 10-25 (default 20). `duration`: 2-12 seconds (default 6).
 - Labels: at most 3 words and 18 characters.
@@ -415,7 +537,7 @@ Options for `explain` and `plan`:
 
 | Option | Meaning |
 | --- | --- |
-| `--template NAME` | Force one of the 11 templates |
+| `--template NAME` | Force one of the 17 templates |
 | `--model NAME` | Use an OpenAI-compatible chat model (omit for the offline planner) |
 | `--base-url URL` | API base URL, e.g. `http://localhost:11434/v1` (or set `CONCEPT_GIF_API_URL`) |
 | `--save-spec FILE` | (`explain` only) also write the storyboard JSON |
@@ -463,7 +585,7 @@ pip install -e '.[dev]'
 pytest
 ```
 
-The suite covers schema validation, layout rejection, all eleven templates, the
+The suite covers schema validation, layout rejection, all seventeen templates, the
 offline planner, the CLI, and GIF checks (white background, greyscale palette,
 infinite loop and total loop duration).
 

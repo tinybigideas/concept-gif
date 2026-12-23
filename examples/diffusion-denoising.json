@@ -1,0 +1,5 @@
+{
+  "title": "Diffusion denoising",
+  "template": "diffusion",
+  "caption": "noise removed step by step"
+}

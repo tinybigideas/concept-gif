@@ -30,6 +30,12 @@ TEMPLATES = (
     "window",
     "cache",
     "route",
+    "attention",
+    "diffusion",
+    "lora",
+    "rlhf",
+    "backprop",
+    "bpe",
 )
 TONES = ("ink", "dark", "mid", "light", "pale", "outline")
 

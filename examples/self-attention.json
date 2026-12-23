@@ -1,0 +1,5 @@
+{
+  "title": "Self-attention Q K V",
+  "template": "attention",
+  "caption": "query weighs keys, mixes values"
+}

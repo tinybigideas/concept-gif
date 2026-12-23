@@ -1,0 +1,5 @@
+{
+  "title": "Backpropagation",
+  "template": "backprop",
+  "caption": "forward pass, then gradients flow back"
+}

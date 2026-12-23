@@ -1,0 +1,5 @@
+{
+  "title": "RLHF reward loop",
+  "template": "rlhf",
+  "caption": "score answers, update the policy"
+}

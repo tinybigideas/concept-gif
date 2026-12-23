@@ -1,0 +1,5 @@
+{
+  "title": "LoRA fine-tuning",
+  "template": "lora",
+  "caption": "freeze W, train tiny A x B"
+}

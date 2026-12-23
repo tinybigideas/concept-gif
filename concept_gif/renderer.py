@@ -919,6 +919,535 @@ def draw_route(c: Canvas, sb: Storyboard, t: float) -> None:
     draw_caption(c, sb)
 
 
+
+# ---------------------------------------------------------------------------
+# Popular AI & CS concept templates
+# ---------------------------------------------------------------------------
+
+def _partial(pts, frac):
+    """The first ``frac`` of an evenly sampled polyline."""
+    if frac <= 0.0 or len(pts) < 2:
+        return []
+    k = frac * (len(pts) - 1)
+    i = int(math.floor(k))
+    out = list(pts[: i + 1])
+    if i < len(pts) - 1 and k - i > 1e-6:
+        a, b = pts[i], pts[i + 1]
+        f = k - i
+        out.append((lerp(a[0], b[0], f), lerp(a[1], b[1], f)))
+    return out
+
+
+def _chip(c, cx, cy, label, w, h, fill, outline, text_color, name, alpha=1.0, size=None):
+    box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+    c.rrect(box, fill=fill, outline=outline, width=1.0, radius=T.RADIUS, alpha=alpha, name=name, track=True)
+    if label:
+        c.text(cx, cy + 0.3, label, size=size or T.LABEL_SIZE, weight=600, color=text_color, anchor="mm",
+               name=f"label:{label}", owner=name, alpha=alpha)
+
+
+def _arrow_head(c, x, y, dx, dy, s=3.5, color=T.DARK, alpha=1.0):
+    """Small filled triangle at (x, y) pointing along (dx, dy)."""
+    if alpha <= 0.01:
+        return
+    L = math.hypot(dx, dy) or 1.0
+    ux, uy = dx / L, dy / L
+    px, py = -uy, ux
+    pts = [(x, y), (x - ux * s + px * s * 0.55, y - uy * s + py * s * 0.55),
+           (x - ux * s - px * s * 0.55, y - uy * s - py * s * 0.55)]
+    c.draw.polygon([(c.p(a), c.p(b)) for a, b in pts], fill=T.grey(color, alpha))
+
+
+def _hash01(*vals):
+    h = 2166136261
+    for v in vals:
+        h = ((h ^ (v & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+        h ^= h >> 13
+    return (h & 0xFFFF) / 65535.0
+
+
+def _grid(c, x, y, rows, cols, u, tone_fn, alpha=1.0, inset=0.6, radius=1.2):
+    for r in range(rows):
+        for col in range(cols):
+            tone = tone_fn(r, col)
+            if tone is None:
+                continue
+            x0, y0 = x + col * u, y + r * u
+            c.rrect((x0 + inset, y0 + inset, x0 + u - inset, y0 + u - inset), fill=tone, radius=radius, alpha=alpha)
+
+
+def draw_attention(c, sb, t):
+    """Self-attention: a query scores every key (Q.K), then mixes the values (V) by those weights."""
+    vis = fade_ends(t, 0.04)
+    keys = ["The", "cat", "sat", "on", "it"]
+    weights = [0.06, 0.46, 0.10, 0.08, 0.30]
+    values = [T.PALE, T.MID, T.DARK, T.LIGHT, T.MID]
+    n = len(keys)
+    tok = 16.0
+    kw = 22.0
+    pitch = 32.0
+    xs = [118.0 + (i - (n - 1) / 2) * pitch for i in range(n)]
+    ky, vy, by = 86.0, 52.0, 156.0
+
+    c.text(14.0, ky, "keys", size=T.LABEL_SIZE - 0.5, color=T.FAINT_LABEL, anchor="lm", name="keys", alpha=vis)
+    c.text(14.0, vy, "values", size=T.LABEL_SIZE - 0.5, color=T.FAINT_LABEL, anchor="lm", name="values", alpha=vis)
+
+    scan_end = 0.34
+    score = [ease(seg(t, 0.05 + i * 0.055, 0.05 + i * 0.055 + 0.05)) for i in range(n)]
+    soft = ease(seg(t, 0.38, 0.50))
+    mixw = ease(seg(t, 0.56, 0.76))
+    outw = ease(seg(t, 0.76, 0.86))
+
+    step = seg(t, 0.03, scan_end) * (n - 1)
+    si = min(n - 2, int(step))
+    qx_scan = lerp(xs[si], xs[si + 1], ease(seg(step - si, 0.5, 1.0)))
+    qx = lerp(qx_scan, xs[4], ease(seg(t, scan_end, 0.40)))
+
+    for i, x in enumerate(xs):
+        if score[i] <= 0.0:
+            continue
+        w = weights[i]
+        start = (qx + (x - qx) * 0.12, by - tok / 2 - 1.5)
+        pts = _quad_bezier(start, (x + (qx - x) * 0.35, (by + ky) / 2 + 20.0), (x, ky + tok / 2 + 2.0), steps=36)
+        lw = 0.8 + (0.6 + 4.2 * w) * soft + 0.4 * (1 - soft)
+        col = T.mix(T.LIGHT, T.mix(T.MID, T.INK, min(1.0, w * 2.0)), soft)
+        c.line(_partial(pts, score[i]), color=col, width=lw, alpha=vis)
+
+    for i, x in enumerate(xs):
+        s = score[i] * (0.15 + 0.85 * min(1.0, weights[i] * 2.1) * (0.4 + 0.6 * soft))
+        tone = T.mix(236.0, T.INK, s)
+        _chip(c, x, ky, keys[i], kw, tok, tone, None, 255 if tone < 150 else T.DARK, f"key{i}", alpha=vis,
+              size=T.LABEL_SIZE - 1.0)
+
+    ox = 222.0
+    jx = ox - tok / 2 - 10.0
+    for i, x in enumerate(xs):
+        w = weights[i]
+        vtone = T.mix(values[i], T.mix(values[i], T.INK, 0.55), mixw * min(1.0, w * 2.0))
+        _chip(c, x, vy, "", tok, tok, vtone, None, T.DARK, f"value{i}", alpha=vis)
+        # each value feeds the weighted sum along the top rail, thickness = its weight
+        c.line([(x, vy - tok / 2 - 1.0), (x, vy - tok / 2 - 6.0)], color=T.LIGHT, width=0.8, alpha=vis)
+        if mixw > 0.0:
+            rail_y = vy - tok / 2 - 6.0
+            c.line([(x, rail_y), (lerp(x, jx, mixw) if x < jx else x, rail_y)],
+                   color=T.mix(236.0, T.DARK, min(1.0, w * 2.0)), width=0.7 + 3.2 * w, alpha=vis)
+    rail_y = vy - tok / 2 - 6.0
+    if mixw > 0.6:
+        a = vis * seg(mixw, 0.6, 1.0)
+        c.line([(jx, rail_y), (jx, by)], color=T.DARK, width=1.2, alpha=a)
+        c.line([(jx, by), (ox - tok / 2 - 2.0, by)], color=T.DARK, width=1.2, alpha=a)
+        _arrow_head(c, ox - tok / 2 - 1.5, by, 1, 0, s=3.5, color=T.DARK, alpha=a)
+
+    _chip(c, qx, by, "Q: it", 30.0, tok, T.INK, None, 255, "query", alpha=vis, size=T.LABEL_SIZE - 0.5)
+
+    if outw > 0.0:
+        _chip(c, ox, by, "", tok, tok, T.mix(240.0, T.DARK, outw), None, T.DARK, "output", alpha=vis)
+    else:
+        c.rrect((ox - tok / 2, by - tok / 2, ox + tok / 2, by + tok / 2), fill=T.BG, outline=T.LIGHT,
+                width=1.0, radius=T.RADIUS, alpha=vis, name="output", track=True)
+    c.text(ox, by + tok / 2 + 8.0, "output", size=T.LABEL_SIZE - 1.0, color=T.FAINT_LABEL, anchor="mm",
+           name="output label", alpha=vis)
+    draw_caption(c, sb)
+
+
+DIFFUSION_TARGET = [
+    "..####..",
+    ".#....#.",
+    "#.#..#.#",
+    "#......#",
+    "#.#..#.#",
+    "#..##..#",
+    ".#....#.",
+    "..####..",
+]
+
+
+def draw_diffusion(c, sb, t):
+    """Reverse diffusion: pure noise is denoised step by step into a clean image."""
+    vis = fade_ends(t, 0.04)
+    rows, cols = len(DIFFUSION_TARGET), len(DIFFUSION_TARGET[0])
+    cell, gap = 13.0, 2.0
+    gw = cols * cell + (cols - 1) * gap
+    gh = rows * cell + (rows - 1) * gap
+    gx = T.BASE_W / 2 - gw / 2 + 20.0
+    gy = 44.0
+    steps = 6
+    prog = seg(t, 0.08, 0.82) * (steps - 1)
+    s = min(steps - 2, int(prog))
+    local = prog - s
+    blend = ease(seg(local, 0.35, 0.95)) if prog < steps - 1 else 0.0
+    if prog >= steps - 1:
+        s = steps - 1
+
+    def state(level, r, col):
+        clean = float(T.INK) if DIFFUSION_TARGET[r][col] == "#" else 238.0
+        if level >= steps - 1:
+            return clean
+        noise = 30.0 + 215.0 * _hash01(r, col, level, 7)
+        a = level / (steps - 1)
+        return lerp(noise, clean, a ** 1.6)
+
+    for r in range(rows):
+        for col in range(cols):
+            v = lerp(state(s, r, col), state(min(steps - 1, s + 1), r, col), blend)
+            x0 = gx + col * (cell + gap)
+            y0 = gy + r * (cell + gap)
+            c.rrect((x0, y0, x0 + cell, y0 + cell), fill=v, radius=1.8, alpha=vis)
+
+    lx = gx - 36.0
+    top, bot = gy + 4.0, gy + gh - 4.0
+    c.line([(lx, top), (lx, bot)], color=T.HAIRLINE, width=1.0, alpha=vis)
+    for k in range(steps):
+        yy = top + (bot - top) * k / (steps - 1)
+        c.line([(lx - 2.5, yy), (lx + 2.5, yy)], color=T.LIGHT, width=1.0, alpha=vis)
+    my = top + (bot - top) * prog / (steps - 1)
+    c.token(lx, my, T.INK, size=7.0, alpha=vis)
+    c.text(lx, top - 10.0, "noise", size=T.LABEL_SIZE - 1.0, color=T.FAINT_LABEL, anchor="mm", name="noise", alpha=vis)
+    c.text(lx, bot + 10.0, "clean", size=T.LABEL_SIZE - 1.0, color=T.FAINT_LABEL, anchor="mm", name="clean", alpha=vis)
+
+    rx = gx + gw + 16.0
+    c.line([(rx, top + 6.0), (rx, bot - 6.0)], color=T.LIGHT, width=1.0, alpha=vis)
+    _arrow_head(c, rx, bot - 4.0, 0, 1, s=4.0, color=T.MID, alpha=vis)
+    draw_caption(c, sb)
+
+
+def draw_lora(c, sb, t):
+    """LoRA: frozen base weights W plus a tiny trainable low-rank pair A x B."""
+    vis = fade_ends(t, 0.04)
+    u = 7.5
+    wn = 8
+    wx, wy = 12.0, 60.0
+    ax = wx + wn * u + 16.0
+    bx = ax + 2 * u + 6.0
+    byy = wy + wn * u + 7.0
+    ox = bx + wn * u + 16.0
+
+    train = ease(seg(t, 0.10, 0.48))
+    prod = ease(seg(t, 0.52, 0.66))
+    merge = ease(seg(t, 0.68, 0.84))
+
+    def base(r, col):
+        return T.mix(T.PALE, T.MID, _hash01(r, col, 3))
+    _grid(c, wx, wy, wn, wn, u, base, alpha=vis)
+    c.rrect((wx - 2.0, wy - 2.0, wx + wn * u + 2.0, wy + wn * u + 2.0), outline=T.LIGHT, width=1.0, radius=3.0, alpha=vis)
+
+    def a_tone(r, col):
+        return T.mix(246.0, T.mix(T.LIGHT, T.DARK, _hash01(r, col, 11)), train)
+
+    def b_tone(r, col):
+        return T.mix(246.0, T.mix(T.LIGHT, T.DARK, _hash01(r, col, 23)), train)
+    _grid(c, ax, wy, wn, 2, u, a_tone, alpha=vis)
+    c.rrect((ax - 2.0, wy - 2.0, ax + 2 * u + 2.0, wy + wn * u + 2.0), outline=T.DARK, width=1.0, radius=3.0, alpha=vis)
+    _grid(c, bx, byy, 2, wn, u, b_tone, alpha=vis)
+    c.rrect((bx - 2.0, byy - 2.0, bx + wn * u + 2.0, byy + 2 * u + 2.0), outline=T.DARK, width=1.0, radius=3.0, alpha=vis)
+
+    if prod > 0.0:
+        def ab(r, col):
+            return T.mix(250.0, T.mix(T.PALE, T.DARK, _hash01(r, col, 31)), prod)
+        _grid(c, bx, wy, wn, wn, u, ab, alpha=vis)
+        c.rrect((bx - 2.0, wy - 2.0, bx + wn * u + 2.0, wy + wn * u + 2.0), outline=T.mix(T.HAIRLINE, T.MID, prod),
+                width=1.0, radius=3.0, alpha=vis)
+
+    def out(r, col):
+        return T.mix(base(r, col), T.mix(T.LIGHT, T.INK, _hash01(r, col, 31)), merge * 0.75)
+    _grid(c, ox, wy, wn, wn, u, out, alpha=vis)
+    c.rrect((ox - 2.0, wy - 2.0, ox + wn * u + 2.0, wy + wn * u + 2.0), outline=T.mix(T.LIGHT, T.DARK, merge),
+            width=1.0, radius=3.0, alpha=vis)
+
+    ly = wy - 10.0
+    c.text(wx + wn * u / 2, ly, "W frozen", size=T.LABEL_SIZE, weight=600, color=T.MID, anchor="mm", name="W frozen", alpha=vis)
+    c.text(ax + u, ly, "A", size=T.LABEL_SIZE, weight=600, color=T.INK, anchor="mm", name="A", alpha=vis)
+    c.text(bx + wn * u / 2, ly, "A x B", size=T.LABEL_SIZE, weight=600, color=T.DARK, anchor="mm",
+           name="AxB", alpha=vis * prod)
+    c.text(ox + wn * u / 2, ly, "W + A x B", size=T.LABEL_SIZE, weight=600, color=T.mix(T.MID, T.INK, merge),
+           anchor="mm", name="out", alpha=vis)
+    c.text(bx + wn * u + 5.0, byy + u, "B", size=T.LABEL_SIZE, weight=600, color=T.INK, anchor="lm", name="B", alpha=vis)
+
+    px = wx + wn * u + 10.0
+    my = wy + wn * u / 2
+    c.line([(px - 3.5, my), (px + 3.5, my)], color=T.DARK, width=1.2, alpha=vis)
+    c.line([(px, my - 3.5), (px, my + 3.5)], color=T.DARK, width=1.2, alpha=vis)
+
+    bary = 170.0
+    c.text(12.0, bary, "trained", size=T.LABEL_SIZE - 1.0, color=T.FAINT_LABEL, anchor="lm", name="trained", alpha=vis)
+    bx0 = 46.0
+    full = 64.0
+    c.rrect((bx0, bary - 3.0, bx0 + full, bary + 3.0), fill=T.PALE, radius=1.5, alpha=vis)
+    c.rrect((bx0, bary - 3.0, bx0 + max(2.0, full * 0.05 * train), bary + 3.0), fill=T.INK, radius=1.0,
+            alpha=vis * min(1.0, train * 3))
+    c.text(bx0 + full + 6.0, bary, "<1% of weights", size=T.LABEL_SIZE - 1.0, color=T.LABEL, anchor="lm",
+           name="pct", alpha=vis * train)
+    draw_caption(c, sb)
+
+def draw_rlhf(c, sb, t):
+    """RLHF: prompt -> candidate answers -> reward model scores -> policy update, repeat."""
+    vis = fade_ends(t, 0.04)
+    prompt = (36.0, 108.0, 46.0, 24.0)
+    cands = ["answer A", "answer B", "answer C"]
+    scores = [0.35, 0.85, 0.55]
+    cy = [64.0, 108.0, 152.0]
+    cx0, cw, ch = 104.0, 50.0, 20.0
+    bar_x, bar_max = 140.0, 52.0
+    pol = (226.0, 108.0, 44.0, 24.0)
+
+    gen = ease(seg(t, 0.06, 0.26))
+    score_p = [ease(seg(t, 0.30 + i * 0.07, 0.40 + i * 0.07)) for i in range(3)]
+    pick = ease(seg(t, 0.56, 0.66))
+    upd = ease(seg(t, 0.68, 0.80))
+    back = seg(t, 0.82, 0.94)
+
+    node_box(c, prompt[0], prompt[1], "prompt", prompt[2], prompt[3], 0.0 if t < 0.06 else 1.0 * ease(seg(t, 0.02, 0.08)), name="prompt")
+
+    # fan out lines prompt -> candidates
+    for i in range(3):
+        a = (prompt[0] + prompt[2] / 2, prompt[1])
+        b = (cx0 - cw / 2, cy[i])
+        pts = _quad_bezier(a, ((a[0] + b[0]) / 2, a[1]), ((a[0] + b[0]) / 2, b[1]), steps=24)
+        f = ease(seg(gen, i * 0.1, 0.7 + i * 0.1))
+        c.line(_partial(pts, f), color=T.LIGHT, width=1.0, alpha=vis)
+
+    best = 1
+    for i in range(3):
+        appear = ease(seg(gen, 0.55 + i * 0.1, 0.85 + i * 0.05))
+        if appear <= 0.0:
+            continue
+        is_best = i == best
+        fade_loser = (1.0 - 0.0) if is_best else 1.0 - 0.55 * pick
+        if is_best and pick > 0:
+            node_box(c, cx0, cy[i], cands[i], cw, ch, pick, name=f"cand{i}")
+        else:
+            box = (cx0 - cw / 2, cy[i] - ch / 2, cx0 + cw / 2, cy[i] + ch / 2)
+            c.rrect(box, fill=T.BG, outline=T.mix(T.LIGHT, T.DARK, fade_loser), width=1.0, radius=T.BOX_RADIUS,
+                    alpha=vis * appear, name=f"cand{i}", track=True)
+            c.text(cx0, cy[i] + 0.3, cands[i], size=T.LABEL_SIZE, weight=600, color=T.mix(T.LIGHT, T.DARK, fade_loser),
+                   anchor="mm", name=f"label:{cands[i]}", owner=f"cand{i}", alpha=vis * appear)
+        # reward bars
+        if score_p[i] > 0:
+            L = bar_max * scores[i] * score_p[i]
+            tone = T.INK if is_best else T.mix(T.LIGHT, T.MID, 1.0 - pick)
+            c.rrect((bar_x, cy[i] - 4.0, bar_x + max(1.5, L), cy[i] + 4.0), fill=tone, radius=1.5, alpha=vis)
+    # reward model label above bars
+    c.text(bar_x + bar_max / 2, 44.0, "reward", size=T.LABEL_SIZE - 0.5, color=T.FAINT_LABEL, anchor="mm",
+           name="reward", alpha=vis * seg(t, 0.28, 0.34))
+
+    # best answer -> policy
+    if pick > 0:
+        x_a = bar_x + bar_max * scores[best] + 4.0
+        pts = _quad_bezier((x_a, cy[best]), ((x_a + pol[0] - pol[2] / 2) / 2 + 4, cy[best]),
+                           (pol[0] - pol[2] / 2 - 2.0, pol[1] - 4.0), steps=24)
+        c.line(_partial(pts, pick), color=T.DARK, width=1.1, alpha=vis)
+        if pick > 0.95:
+            _arrow_head(c, pol[0] - pol[2] / 2 - 1.0, pol[1] - 4.0, 1, 0.25, s=3.5, color=T.DARK, alpha=vis)
+    node_box(c, pol[0], pol[1], "policy", pol[2], pol[3], upd, name="policy")
+    if upd > 0:
+        c.check(pol[0] + pol[2] / 2 - 1.0, pol[1] - pol[3] / 2 - 6.0, s=5.0, alpha=vis * upd)
+
+    # feedback along the bottom: policy -> prompt
+    yb = 176.0
+    fb = [(pol[0], pol[1] + pol[3] / 2), (pol[0], yb), (prompt[0], yb), (prompt[0], prompt[1] + prompt[3] / 2 + 2.0)]
+    # sample
+    pts = []
+    for k in range(len(fb) - 1):
+        for j in range(20):
+            f = j / 20
+            pts.append((lerp(fb[k][0], fb[k + 1][0], f), lerp(fb[k][1], fb[k + 1][1], f)))
+    pts.append(fb[-1])
+    if back > 0:
+        c.line(_partial(pts, back), color=T.MID, width=1.0, alpha=vis)
+        if back >= 1.0:
+            _arrow_head(c, prompt[0], prompt[1] + prompt[3] / 2 + 1.5, 0, -1, s=3.5, color=T.MID, alpha=vis)
+    draw_caption(c, sb)
+
+
+def draw_backprop(c, sb, t):
+    """Backpropagation: forward pass left to right, loss, gradients flow back and weights update."""
+    vis = fade_ends(t, 0.04)
+    layers = [3, 4, 3]
+    lx = [44.0, 104.0, 164.0]
+    r = 6.5
+    spacing = 26.0
+    midy = 110.0
+    nodes = []
+    for li, n in enumerate(layers):
+        nodes.append([(lx[li], midy + (j - (n - 1) / 2) * spacing) for j in range(n)])
+    loss = (222.0, midy)
+
+    fwd = seg(t, 0.05, 0.40)
+    loss_on = ease(seg(t, 0.40, 0.48))
+    bwd = seg(t, 0.50, 0.84)
+    upd = ease(seg(t, 0.84, 0.93))
+
+    # forward stage per gap: gap 0 at fwd 0..0.5, gap 1 at 0.5..1
+    def edge_state_f(g):
+        return ease(seg(fwd, g * 0.5, g * 0.5 + 0.5))
+
+    def edge_state_b(g):
+        # backward: from output gap (1) first then gap 0
+        k = 1 - g
+        return ease(seg(bwd, k * 0.5, k * 0.5 + 0.5))
+
+    for g in range(2):
+        for a in nodes[g]:
+            for b in nodes[g + 1]:
+                f = edge_state_f(g)
+                bb = edge_state_b(g)
+                col = T.mix(T.HAIRLINE, T.LIGHT, f)
+                if bwd > 0:
+                    col = T.mix(col, T.DARK, bb * 0.9)
+                if upd > 0:
+                    col = T.mix(col, T.MID, upd)
+                wdt = 0.8 + 0.6 * bb
+                c.line([a, b], color=col, width=wdt, alpha=vis)
+    # output to loss
+    for a in nodes[2]:
+        c.line([a, (loss[0] - 13.0, loss[1])], color=T.mix(T.HAIRLINE, T.LIGHT, loss_on) if bwd <= 0 else T.mix(T.LIGHT, T.DARK, ease(seg(bwd, 0.0, 0.1))), width=0.8, alpha=vis)
+
+    # moving pulses
+    def pulse_edges(g, p, forward=True):
+        for a in nodes[g]:
+            for b in nodes[g + 1]:
+                src, dst = (a, b) if forward else (b, a)
+                x = lerp(src[0] + r + 1, dst[0] - r - 1, p) if forward else lerp(src[0] - r - 1, dst[0] + r + 1, p)
+                y = lerp(src[1], dst[1], p)
+                c.circle(x, y, 2.0, fill=T.INK, outline=T.BG, width=0.8, alpha=vis)
+
+    for g in range(2):
+        p = seg(fwd, g * 0.5, g * 0.5 + 0.5)
+        if 0.0 < p < 1.0:
+            pulse_edges(g, ease(p), True)
+        k = 1 - g
+        pb = seg(bwd, k * 0.5, k * 0.5 + 0.5)
+        if 0.0 < pb < 1.0:
+            pulse_edges(g, ease(pb), False)
+
+    # nodes
+    for li, layer in enumerate(nodes):
+        act_f = ease(seg(fwd, max(0.0, li * 0.5 - 0.1), li * 0.5 + 0.05)) if li > 0 else 1.0
+        for j, (x, y) in enumerate(layer):
+            tone = T.mix(T.PALE, T.INK, act_f * (0.55 + 0.45 * _hash01(li, j, 5)))
+            if bwd > 0:
+                k = (2 - li) / 2
+                gb = ease(seg(bwd, max(0.0, k - 0.25), k + 0.05))
+                tone = T.mix(tone, T.DARK, gb * 0.5)
+            c.circle(x, y, r, fill=tone, alpha=vis)
+            c.circle(x, y, r, outline=T.DARK, width=0.9, alpha=vis)
+
+    # loss box
+    lb = (loss[0] - 13.0, loss[1] - 11.0, loss[0] + 13.0, loss[1] + 11.0)
+    c.rrect(lb, fill=T.mix(T.BG, T.INK, loss_on) if bwd <= 0.2 else T.mix(T.INK, T.BG, ease(seg(bwd, 0.2, 0.5))),
+            outline=T.DARK, width=1.0, radius=T.BOX_RADIUS, alpha=vis, name="loss", track=True)
+    dark_fill = loss_on > 0.5 and bwd <= 0.35
+    c.text(loss[0], loss[1] + 0.3, "loss", size=T.LABEL_SIZE, weight=600, color=255 if dark_fill else T.DARK,
+           anchor="mm", name="label:loss", owner="loss", alpha=vis)
+
+    # phase labels
+    fwd_a = vis * (1.0 - seg(t, 0.46, 0.50))
+    bwd_a = vis * seg(t, 0.50, 0.54)
+    c.text(104.0, 44.0, "forward pass", size=T.LABEL_SIZE, weight=600, color=T.LABEL, anchor="mm", name="forward", alpha=fwd_a)
+    _arrow_head(c, 150.0, 44.0, 1, 0, s=4.0, color=T.LABEL, alpha=fwd_a)
+    c.line([(62.0, 44.0), (72.0, 44.0)], color=T.LIGHT, width=1.0, alpha=fwd_a)
+    c.line([(136.0, 44.0), (146.0, 44.0)], color=T.LIGHT, width=1.0, alpha=fwd_a)
+    c.text(104.0, 44.0, "gradients back", size=T.LABEL_SIZE, weight=600, color=T.DARK, anchor="mm", name="backward", alpha=bwd_a)
+    c.line([(150.0, 44.0), (142.0, 44.0)], color=T.MID, width=1.0, alpha=bwd_a)
+    c.line([(68.0, 44.0), (64.0, 44.0)], color=T.MID, width=1.0, alpha=bwd_a)
+    _arrow_head(c, 60.0, 44.0, -1, 0, s=4.0, color=T.DARK, alpha=bwd_a)
+    if upd > 0:
+        c.text(104.0, 170.0, "weights updated", size=T.LABEL_SIZE - 0.5, color=T.LABEL, anchor="mm",
+               name="updated", alpha=vis * upd)
+    draw_caption(c, sb)
+
+
+BPE_STAGES = [
+    ["l", "o", "w", "e", "s", "t"],
+    ["lo", "w", "e", "s", "t"],
+    ["lo", "w", "es", "t"],
+    ["low", "es", "t"],
+    ["low", "est"],
+    ["lowest"],
+]
+
+
+def draw_bpe(c, sb, t):
+    """BPE tokenisation: frequent character pairs merge step by step into subword tokens."""
+    vis = fade_ends(t, 0.04)
+    h = 20.0
+    unit = 15.0
+    pad = 7.0
+    gap = 4.0
+    n_st = len(BPE_STAGES)
+    prog = seg(t, 0.10, 0.86) * (n_st - 1)
+
+    def widths(stage):
+        return [c.text_width(s, T.LABEL_SIZE, 600) + pad * 2 if len(s) > 1 else unit for s in stage]
+
+    def layout(stage):
+        ws = widths(stage)
+        total = sum(ws) + gap * (len(ws) - 1)
+        x = T.BASE_W / 2 - total / 2
+        boxes = []
+        for w in ws:
+            boxes.append((x, x + w))
+            x += w + gap
+        return boxes
+
+    k = min(n_st - 2, int(prog))
+    local = prog - k
+    if prog >= n_st - 1:
+        k, local = n_st - 1, 0.0
+    m = ease(seg(local, 0.45, 0.95))
+    cy = 104.0
+
+    cur = BPE_STAGES[k]
+    boxes = layout(cur)
+    if k < n_st - 1 and m > 0.0:
+        nxt = BPE_STAGES[k + 1]
+        nboxes = layout(nxt)
+        # find merged index: first position where labels differ
+        mi = next(i for i in range(len(nxt)) if i >= len(cur) or nxt[i] != cur[i])
+        drawn = []
+        for i in range(len(cur)):
+            if i == mi or i == mi + 1:
+                continue
+            j = i if i < mi else i - 1
+            x0 = lerp(boxes[i][0], nboxes[j][0], m)
+            x1 = lerp(boxes[i][1], nboxes[j][1], m)
+            drawn.append((x0, x1, cur[i], 0.0))
+        # merging pair: slide together, then swap label
+        a0, a1 = boxes[mi]
+        b0, b1 = boxes[mi + 1]
+        nx0, nx1 = nboxes[mi]
+        if m < 0.5:
+            mm = m / 0.5
+            drawn.append((lerp(a0, nx0, mm), lerp(a1, (nx0 + nx1) / 2 - gap / 2 * (1 - mm), mm), cur[mi], 0.0))
+            drawn.append((lerp(b0, (nx0 + nx1) / 2 + gap / 2 * (1 - mm), mm), lerp(b1, nx1, mm), cur[mi + 1], 0.0))
+        else:
+            drawn.append((nx0, nx1, nxt[mi], (m - 0.5) / 0.5))
+        items = drawn
+    else:
+        items = [(b[0], b[1], s, 1.0 if len(s) > 1 else 0.0) for b, s in zip(boxes, cur)]
+
+    for idx, (x0, x1, s, merged) in enumerate(items):
+        multi = len(s) > 1
+        tone = T.mix(T.PALE, T.INK, 0.0) if not multi else T.mix(T.MID, T.INK, min(1.0, len(s) / 6))
+        box = (x0, cy - h / 2, x1, cy + h / 2)
+        c.rrect(box, fill=tone, radius=T.RADIUS, alpha=vis, name=f"tok{idx}", track=True)
+        c.text((x0 + x1) / 2, cy + 0.3, s, size=T.LABEL_SIZE, weight=600, color=T.DARK if not multi else 255,
+               anchor="mm", name=f"label:{s}{idx}", owner=f"tok{idx}", alpha=vis)
+
+    # merge counter
+    merges = int(round(prog))
+    c.text(T.BASE_W / 2, 146.0, f"merges: {merges}", size=T.LABEL_SIZE, color=T.LABEL, anchor="mm",
+           name="merges", alpha=vis)
+    # stage dots
+    for i in range(n_st):
+        dx = T.BASE_W / 2 + (i - (n_st - 1) / 2) * 12.0
+        c.circle(dx, 66.0, 2.2, fill=T.INK if prog >= i - 0.01 else T.PALE, alpha=vis)
+    c.text(T.BASE_W / 2, 52.0, "characters to subwords", size=T.LABEL_SIZE - 0.5, color=T.FAINT_LABEL, anchor="mm",
+           name="sub", alpha=vis)
+    draw_caption(c, sb)
+
+
+
 DRAWERS = {
     "flow": draw_flow,
     "compare": draw_compare,
@@ -931,6 +1460,12 @@ DRAWERS = {
     "window": draw_window,
     "cache": draw_cache,
     "route": draw_route,
+    "attention": draw_attention,
+    "diffusion": draw_diffusion,
+    "lora": draw_lora,
+    "rlhf": draw_rlhf,
+    "backprop": draw_backprop,
+    "bpe": draw_bpe,
 }
 
 
