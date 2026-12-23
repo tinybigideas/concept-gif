@@ -1,0 +1,12 @@
+{
+  "title": "Safety gate",
+  "template": "gate",
+  "gate": "checks",
+  "items": [
+    {"label": "safe tweak", "passes": true},
+    {"label": "edit tests", "passes": false},
+    {"label": "lower limit", "passes": true}
+  ],
+  "fps": 20,
+  "duration": 6.0
+}

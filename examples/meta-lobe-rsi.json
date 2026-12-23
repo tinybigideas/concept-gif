@@ -1,0 +1,8 @@
+{
+  "title": "Meta-Lobe RSI",
+  "template": "loop",
+  "steps": ["Inner loop", "Ledger", "Meta-Lobe", "Safety gate"],
+  "caption": "advise only, never change tests",
+  "fps": 20,
+  "duration": 6.0
+}

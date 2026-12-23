@@ -1,0 +1,8 @@
+{
+  "title": "RAG pipeline",
+  "template": "flow",
+  "steps": ["Question", "Retrieve", "Rerank", "Answer"],
+  "caption": "look it up, then answer",
+  "fps": 20,
+  "duration": 6.0
+}

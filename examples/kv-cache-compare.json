@@ -1,0 +1,10 @@
+{
+  "title": "KV cache",
+  "template": "compare",
+  "lanes": [
+    {"label": "without", "count": 6, "tone": "light"},
+    {"label": "with", "count": 9, "tone": "light"}
+  ],
+  "fps": 20,
+  "duration": 6.0
+}
