@@ -131,14 +131,16 @@ def test_loop_token_stays_outside_nodes_pixel_check(n):
     """Every loop arc point where the moving token travels stays strictly outside all node boxes."""
     import math
     from concept_gif.renderer import loop_arcs
-    cx, cy, rx, ry, nw, nh = 132.0, 112.0, 84.0, 50.0, 54.0, 22.0
+    cx, cy, rx, ry, nw, nh, clearance = 132.0, 112.0, 84.0, 50.0, 54.0, 22.0, 6.0
     angles = [-math.pi / 2 + 2 * math.pi * i / n for i in range(n)]
     pts = [(cx + rx * math.cos(a), cy + ry * math.sin(a)) for a in angles]
-    arcs = loop_arcs(cx, cy, rx, ry, angles, nw, nh, margin=4.0)
+    arcs = loop_arcs(cx, cy, rx, ry, angles, pts, nw, nh, clearance)
     assert len(arcs) == n
-    for arc in arcs:
-        assert len(arc) >= 2
-        for (tx, ty) in arc:
+    for (a0, a1) in arcs:
+        assert a1 > a0
+        for step in range(21):
+            a = a0 + (a1 - a0) * (step / 20.0)
+            tx, ty = cx + rx * math.cos(a), cy + ry * math.sin(a)
             for (nx, ny) in pts:
                 inside = (abs(tx - nx) < nw / 2.0) and (abs(ty - ny) < nh / 2.0)
                 assert not inside, f"token point ({tx:.1f}, {ty:.1f}) entered node ({nx:.1f}, {ny:.1f})"
