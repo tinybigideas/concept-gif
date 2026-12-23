@@ -593,3 +593,7 @@ infinite loop and total loop duration).
 
 Code is MIT licensed (see [LICENSE](LICENSE)). The bundled Geist font is
 licensed under the SIL Open Font License 1.1 (see `concept_gif/fonts/OFL.txt`).
+
+## AI Agent / Grok Bot Skill
+
+Want your AI assistant (Grok Bot, Cursor, or any `SKILL.md`-compatible agent) to automatically show a clean looping GIF *before* explaining complex technical concepts? Drop [`skills/concept-gif/SKILL.md`](skills/concept-gif/SKILL.md) straight into your agent's skills library.
