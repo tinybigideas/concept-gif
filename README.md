@@ -597,3 +597,23 @@ licensed under the SIL Open Font License 1.1 (see `concept_gif/fonts/OFL.txt`).
 ## AI Agent / Grok Bot Skill
 
 Want your AI assistant (Grok Bot, Cursor, or any `SKILL.md`-compatible agent) to automatically show a clean looping GIF *before* explaining complex technical concepts? Drop [`skills/concept-gif/SKILL.md`](skills/concept-gif/SKILL.md) straight into your agent's skills library.
+
+## Beyond AI: Economics, Politics & Other Concepts
+
+`concept-gif` isn't limited to machine learning — any mechanism that moves over time can be turned into a 5-second visual loop.
+
+### Cantillon Effect (`flow`)
+
+How newly created money reaches asset holders first and wage earners last, widening the gap before prices settle.
+
+![Cantillon Effect](examples/cantillon-effect.gif)
+
+```bash
+concept-gif render examples/cantillon-effect.json -o examples/cantillon-effect.gif
+```
+
+### Overton Window (Political Discourse Shift)
+
+How a fixed stance on the political spectrum can be relabelled over time as the window of mainstream discourse shifts (in either direction depending on the era and issue — a concept coined by Joseph Overton at the Mackinac Center for Public Policy).
+
+![Overton Window](examples/overton-window.gif)

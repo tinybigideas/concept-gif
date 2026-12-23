@@ -1,0 +1,8 @@
+{
+  "title": "Cantillon Effect",
+  "template": "flow",
+  "steps": ["Print", "Assets", "Prices", "Wages"],
+  "caption": "closest to the printer wins",
+  "fps": 20,
+  "duration": 6.0
+}
