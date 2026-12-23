@@ -1,0 +1,12 @@
+{
+  "title": "Continuous batching",
+  "template": "batch",
+  "slots": 4,
+  "lengths": [
+    8,
+    14,
+    10,
+    6
+  ],
+  "caption": "finished slots refill immediately"
+}

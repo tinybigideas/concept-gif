@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from .schema import LIMITS, MAX_LABEL_CHARS, MAX_LABEL_WORDS, SpecError, Storyboard, validate
+from .schema import LIMITS, MAX_LABEL_CHARS, MAX_LABEL_WORDS, TEMPLATES, SpecError, Storyboard, validate
 
 ARROW_RE = re.compile(r"\s*(?:->|=>|→|➔|⟶|-->)\s*")
 BULLET_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
@@ -29,6 +29,13 @@ STOP = {
 COMPARE_WORDS = (" vs ", " vs. ", "versus", "before and after", "before/after", "compared", "without and with", "instead of")
 GATE_WORDS = ("gate", "filter", "reject", "block", "bounces", "pass only", "passes only", "validator", "screen out", "allow only")
 LOOP_WORDS = ("loop", "cycle", "feedback", "repeat", "iterat", "again and again", "round and round")
+BATCH_WORDS = ("continuous batch", "batching", "slot lane", "slot lanes", "gpu slots")
+EXPERTS_WORDS = ("mixture of experts", " moe ", "sparse experts", "expert routing", "active experts")
+SPECULATE_WORDS = ("speculative", "draft and verify", "draft model", "verifier")
+COMPRESS_WORDS = ("quantis", "quantiz", "16-bit", "4-bit", "fp16", "int4", "int8")
+WINDOW_WORDS = ("sliding window", "looks back", "local attention", "ring buffer")
+CACHE_WORDS = ("prompt cach", "prefix cach", "cached prefix", "reuse prefix")
+ROUTE_WORDS = ("model routing", "route easy", "small model", "escalat")
 
 SYSTEM_PROMPT = """You write storyboards for tiny, minimal, greyscale explainer GIFs.
 Return ONLY a JSON object, no prose.
@@ -38,6 +45,13 @@ Templates:
 - loop: a cycle with feedback. {"title", "template": "loop", "steps": [3-5 short labels]}
 - compare: side-by-side lanes. {"title", "template": "compare", "lanes": [2-3 of {"label", "count": 1-10, "tone": ink|mid|light|outline}]}
 - gate: items pass or bounce off a check. {"title", "template": "gate", "gate": "label", "items": [2-4 of {"label", "passes": true|false}]}
+- batch: continuous batching lanes. {"title", "template": "batch", "slots": 2-5}
+- experts: mixture-of-experts fan-out. {"title", "template": "experts", "experts": 4-8, "active": 1-3}
+- speculate: draft burst + parallel verify comb. {"title", "template": "speculate", "draft": "small", "verify": "big", "tokens": 3-6, "accepted": 1-5}
+- compress: weight/precision shrinking + memory bar. {"title", "template": "compress", "before": "16-bit", "after": "4-bit", "ratio": 2-4}
+- window: sliding window attention with look-back arcs. {"title", "template": "window", "tokens": 7-11, "window": 3-5}
+- cache: shared cached prefix + cascading run bars. {"title", "template": "cache", "prefix": 3-8, "suffix": 1-3, "runs": ["1st ask", "2nd ask", "3rd ask"]}
+- route: diamond router splitting easy vs hard to small vs big model. {"title", "template": "route", "easy_label": "easy", "hard_label": "hard", "small_label": "small", "big_label": "big"}
 
 Rules: title at most 5 words; every label at most 3 words and 18 characters;
 optional "caption" at most 7 words. Keep labels plain and concrete."""
@@ -171,6 +185,20 @@ def _dedupe(labels: list[str]) -> list[str]:
 
 def choose_template(text: str, n_items: int) -> str:
     low = " " + text.lower() + " "
+    if any(w in low for w in SPECULATE_WORDS):
+        return "speculate"
+    if any(w in low for w in EXPERTS_WORDS):
+        return "experts"
+    if any(w in low for w in BATCH_WORDS):
+        return "batch"
+    if any(w in low for w in COMPRESS_WORDS):
+        return "compress"
+    if any(w in low for w in WINDOW_WORDS):
+        return "window"
+    if any(w in low for w in CACHE_WORDS):
+        return "cache"
+    if any(w in low for w in ROUTE_WORDS):
+        return "route"
     if any(w in low for w in COMPARE_WORDS):
         return "compare"
     if any(w in low for w in LOOP_WORDS) and n_items >= 3:
@@ -190,7 +218,7 @@ def plan_offline(text: str, template: str | None = None) -> Storyboard:
     if len(labels) <= 2 and all(w in TOPIC_WORDS or w in title.lower().split() for l in labels for w in l.lower().split()):
         labels = []  # a bare topic or question ("how X works") is not a sequence of steps
     tpl = template or choose_template(text, len(labels))
-    if tpl not in LIMITS:
+    if tpl not in TEMPLATES:
         raise SpecError([f"unknown template '{tpl}'"])
 
     if tpl == "compare":
@@ -221,6 +249,8 @@ def plan_offline(text: str, template: str | None = None) -> Storyboard:
         if not any(i["passes"] for i in its):
             its[0]["passes"] = True
         data = {"title": title, "template": "gate", "gate": gate_name, "items": its}
+    elif tpl in ("batch", "experts", "speculate", "compress", "window", "cache", "route"):
+        data = {"title": title, "template": tpl}
     else:
         lo, hi = LIMITS[tpl]
         pick = labels[:hi]

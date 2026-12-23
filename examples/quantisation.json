@@ -1,0 +1,9 @@
+{
+  "title": "Quantization",
+  "template": "compress",
+  "before": "16-bit",
+  "after": "4-bit",
+  "ratio": 4,
+  "bar_label": "memory",
+  "caption": "fewer bits per weight, 4x less memory"
+}

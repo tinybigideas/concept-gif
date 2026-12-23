@@ -9,7 +9,7 @@ from pathlib import Path
 from . import __version__
 from .planner import plan
 from .renderer import LayoutError, render_gif
-from .schema import SpecError, Storyboard, load_spec
+from .schema import TEMPLATES, SpecError, Storyboard, load_spec
 
 
 def _render(sb: Storyboard, out: str, scale: int) -> int:
@@ -46,7 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("-o", "--output", default="out.gif")
     e.add_argument("--model", help="model name for an OpenAI-compatible endpoint (omit for the offline planner)")
     e.add_argument("--base-url", help="API base URL, e.g. http://localhost:11434/v1 (or set CONCEPT_GIF_API_URL)")
-    e.add_argument("--template", choices=["flow", "compare", "gate", "loop"])
+    e.add_argument("--template", choices=list(TEMPLATES))
     e.add_argument("--save-spec", help="also write the storyboard JSON here")
     e.add_argument("--scale", type=int, default=3, choices=[1, 2, 3, 4])
 
@@ -54,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("text")
     p.add_argument("--model")
     p.add_argument("--base-url")
-    p.add_argument("--template", choices=["flow", "compare", "gate", "loop"])
+    p.add_argument("--template", choices=list(TEMPLATES))
 
     v = sub.add_parser("validate", help="check a storyboard spec")
     v.add_argument("spec")

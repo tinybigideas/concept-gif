@@ -1,13 +1,9 @@
 {
   "title": "Speculative decoding",
-  "template": "flow",
-  "steps": [
-    "Draft model",
-    "Propose",
-    "Verify once",
-    "Accept"
-  ],
-  "caption": "draft fast, verify once",
-  "fps": 20,
-  "duration": 6
+  "template": "speculate",
+  "draft": "small",
+  "verify": "big",
+  "tokens": 5,
+  "accepted": 3,
+  "caption": "small drafts fast, big checks in parallel"
 }

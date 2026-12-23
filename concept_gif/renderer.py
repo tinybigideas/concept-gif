@@ -426,7 +426,512 @@ def draw_gate(c: Canvas, sb: Storyboard, t: float) -> None:
     draw_caption(c, sb)
 
 
-DRAWERS = {"flow": draw_flow, "compare": draw_compare, "gate": draw_gate, "loop": draw_loop}
+
+def draw_batch(c: Canvas, sb: Storyboard, t: float) -> None:
+    """Continuous batching: parallel slot lanes that refill immediately when a request finishes."""
+    slots = sb.slots
+    base_lengths = sb.lengths if len(sb.lengths) == slots else [7, 13, 10, 5, 11][:slots]
+    x0, x1 = 14.0, T.BASE_W - 14.0
+    track_h = 18.0 if slots <= 4 else 15.0
+    gap = 8.0 if slots <= 4 else 6.0
+    total_h = slots * track_h + (slots - 1) * gap
+    y_start = 108.0 - total_h / 2
+    tok = 6.2
+    pitch = 8.4
+    max_toks = int((x1 - x0 - 10.0) // pitch)
+    vis = fade_ends(t, 0.04)
+
+    for i in range(slots):
+        ty0 = y_start + i * (track_h + gap)
+        ty1 = ty0 + track_h
+        cy = (ty0 + ty1) / 2
+        c.rrect((x0, ty0, x1, ty1), fill=T.BG, outline=T.HAIRLINE, width=1.0, radius=3.5, name=f"slot{i}")
+
+        # Build a repeating stream of staggered requests in this lane so lanes never wait on each other
+        l0 = max(3, min(max_toks, base_lengths[i]))
+        l1 = max(3, min(max_toks, ((l0 * 5 + i * 3) % 11) + 5))
+        l2 = max(3, min(max_toks, ((l1 * 3 + i * 5) % 10) + 4))
+        req_lens = [l0, l1, l2]
+        # Total ticks in lane cycle (tokens + 2 pause ticks per request)
+        total_ticks = sum(r + 2 for r in req_lens)
+        phase_offset = (i * 0.23) % 1.0
+        pos = ((t + phase_offset) % 1.0) * total_ticks
+
+        # Find active request and local progress
+        acc = 0.0
+        req_idx = 0
+        local = 0.0
+        for idx, rlen in enumerate(req_lens):
+            span = rlen + 2
+            if pos < acc + span:
+                req_idx = idx
+                local = pos - acc
+                break
+            acc += span
+        rlen = req_lens[req_idx]
+        # Slight shade alternation per request so refills are visually obvious
+        tone = T.INK if req_idx % 2 == 0 else T.DARK
+        if local < rlen:
+            shown = local + 1.0
+            fade_out = 1.0
+        else:
+            shown = float(rlen)
+            fade_out = max(0.0, 1.0 - (local - rlen) / 2.0)
+
+        for j in range(rlen):
+            a = max(0.0, min(1.0, shown - j)) * fade_out * vis
+            if a <= 0.02:
+                continue
+            cx = x0 + 8.0 + j * pitch
+            c.token(cx, cy, tone, size=tok, alpha=a)
+
+    draw_caption(c, sb)
+
+
+def draw_experts(c: Canvas, sb: Storyboard, t: float) -> None:
+    """Mixture of Experts: fan-out to N expert bars with only top-k active per token."""
+    n = sb.experts
+    k = sb.active
+    in_x, out_x = 58.0, 206.0
+    mid_x = T.BASE_W / 2
+    bar_w = 38.0
+    bar_h = 9.0 if n >= 7 else 11.0
+    gap = 4.5 if n >= 7 else 6.0
+    total_h = n * bar_h + (n - 1) * gap
+    cy = 108.0
+    y0 = cy - total_h / 2
+    bar_ys = [y0 + i * (bar_h + gap) + bar_h / 2 for i in range(n)]
+
+    # 3 distinct token routing phases per loop
+    phases = 3
+    prog = t * phases
+    p_idx = min(phases - 1, int(prog))
+    local = prog - p_idx
+    vis = fade_ends(t, 0.04)
+
+    # Deterministic distinct active expert indices per phase
+    active_set = {(p_idx * 2 + j * max(2, n // (k + 1))) % n for j in range(k)}
+    while len(active_set) < k:
+        active_set.add((len(active_set) + p_idx) % n)
+
+    # Arrival -> route highlight -> output depart
+    arrive = ease(seg(local, 0.0, 0.24))
+    route_a = ease(seg(local, 0.20, 0.36)) * (1.0 - ease(seg(local, 0.72, 0.90)))
+    depart = ease(seg(local, 0.68, 0.96))
+
+    # Draw inactive fan lines first
+    for i, by in enumerate(bar_ys):
+        if i not in active_set:
+            c.line([(in_x, cy), (mid_x - bar_w / 2, by)], color=T.HAIRLINE, width=0.8)
+            c.line([(mid_x + bar_w / 2, by), (out_x, cy)], color=T.HAIRLINE, width=0.8)
+
+    # Draw active fan lines on top
+    for i in sorted(active_set):
+        by = bar_ys[i]
+        col = T.mix(T.HAIRLINE, T.DARK, route_a)
+        w = lerp(0.8, 1.4, route_a)
+        c.line([(in_x, cy), (mid_x - bar_w / 2, by)], color=col, width=w)
+        c.line([(mid_x + bar_w / 2, by), (out_x, cy)], color=col, width=w)
+
+    # Draw expert bars
+    for i, by in enumerate(bar_ys):
+        box = (mid_x - bar_w / 2, by - bar_h / 2, mid_x + bar_w / 2, by + bar_h / 2)
+        act = route_a if i in active_set else 0.0
+        c.rrect(box, fill=T.BG, outline=T.DARK, width=1.0, radius=2.0, name=f"expert{i}")
+        if act > 0.02:
+            c.rrect(box, fill=T.INK, radius=2.0, alpha=act * vis)
+
+    # Router input/output nodes
+    c.circle(in_x, cy, 3.2, fill=T.INK)
+    c.circle(out_x, cy, 3.2, fill=T.INK)
+
+    # Incoming token square
+    if local < 0.30:
+        tx = lerp(24.0, in_x - 8.0, arrive)
+        ta = (1.0 - seg(local, 0.22, 0.30)) * vis
+        c.token(tx, cy, T.INK, size=9.0, alpha=ta)
+
+    # Outgoing token square
+    if local > 0.66:
+        tx = lerp(out_x + 8.0, 240.0, depart)
+        ta = seg(local, 0.66, 0.74) * (1.0 - seg(local, 0.90, 1.0)) * vis
+        c.token(tx, cy, T.DARK, size=9.0, alpha=ta)
+
+    draw_caption(c, sb)
+
+
+def draw_speculate(c: Canvas, sb: Storyboard, t: float) -> None:
+    """Speculative decoding: small draft emits burst of tokens; big verifier checks in parallel."""
+    n = sb.tokens
+    acc = sb.accepted
+    vis = fade_ends(t, 0.04)
+
+    # Draft (small) box top-left, Verify (big) box bottom-left
+    dx, dy, dw, dh = 36.0, 72.0, 40.0, 20.0
+    vx, vy, vw, vh = 38.0, 146.0, 44.0, 28.0
+
+    # Candidate tokens row
+    tok = 15.0
+    pitch = 23.0
+    row_x0 = 92.0
+    row_y = 100.0
+    tok_xs = [row_x0 + i * pitch for i in range(n)]
+
+    # Phases: 0..0.38 draft emits; 0.38..0.54 verifier comb extends; 0.54..0.88 verdicts hold
+    draft_act = 0.25 if t < 0.38 else 0.0
+    c.rrect((dx - dw / 2, dy - dh / 2, dx + dw / 2, dy + dh / 2), fill=T.BG, outline=T.DARK,
+            width=1.0 + draft_act, radius=T.BOX_RADIUS, name="draft", track=True)
+    c.text(dx, dy + 0.3, sb.draft, size=T.LABEL_SIZE, weight=600, color=T.DARK, anchor="mm",
+           name=f"label:{sb.draft}", owner="draft")
+
+    c.rrect((vx - vw / 2, vy - vh / 2, vx + vw / 2, vy + vh / 2), fill=T.INK,
+            radius=T.BOX_RADIUS, name="verify", track=True)
+    c.text(vx, vy + 0.3, sb.verify, size=T.LABEL_SIZE, weight=600, color=255, anchor="mm",
+           name=f"label:{sb.verify}", owner="verify")
+
+    # Emit draft tokens one by one
+    draft_prog = seg(t, 0.04, 0.38) * n
+    verify_bus = ease(seg(t, 0.40, 0.52))
+    verdict_a = ease(seg(t, 0.52, 0.62)) * vis
+
+    # Verification bus from big box across underneath all tokens
+    if verify_bus > 0.01:
+        bus_x0 = vx + vw / 2 + 2.0
+        bus_x1 = lerp(bus_x0, tok_xs[-1] + 8.0, verify_bus)
+        c.line([(bus_x0, vy), (bus_x1, vy)], color=T.DARK, width=1.1, alpha=vis)
+        for tx in tok_xs:
+            if bus_x1 >= tx:
+                tine_top = lerp(vy, row_y + tok / 2 + 22.0, seg(t, 0.46, 0.55))
+                c.line([(tx, vy), (tx, tine_top)], color=T.DARK, width=1.0, alpha=vis)
+
+    # Candidate tokens + check/cross verdicts
+    for i, tx in enumerate(tok_xs):
+        a = max(0.0, min(1.0, draft_prog - i)) * vis
+        if a <= 0.02:
+            continue
+        is_accepted = i < acc
+        if not is_accepted and verdict_a > 0.02:
+            # Rejected token transitions to outlined white
+            c.rrect((tx - tok / 2, row_y - tok / 2, tx + tok / 2, row_y + tok / 2),
+                    fill=T.BG, outline=T.DARK, width=1.0, radius=T.RADIUS, alpha=a)
+            rem = max(0.0, 1.0 - verdict_a)
+            if rem > 0.02:
+                c.token(tx, row_y, T.INK, size=tok, alpha=a * rem)
+        else:
+            c.token(tx, row_y, T.INK, size=tok, alpha=a)
+
+        if verdict_a > 0.02:
+            mark_y = row_y + tok / 2 + 12.0
+            if is_accepted:
+                c.check(tx, mark_y, s=5.0, color=T.DARK, alpha=verdict_a)
+            else:
+                c.cross(tx, mark_y, s=4.4, color=T.DARK, alpha=verdict_a)
+
+    draw_caption(c, sb)
+
+
+def draw_compress(c: Canvas, sb: Storyboard, t: float) -> None:
+    """Quantization / Compression: wide high-precision grid compresses into narrow block + memory bar."""
+    vis = fade_ends(t, 0.04)
+    ratio = sb.ratio
+    cols_l, rows = 8, 4
+    gx0, gy0 = 18.0, 56.0
+    gw, gh = 104.0, 52.0
+    cw, ch = gw / cols_l, gh / rows
+
+    # Deterministic varied greyscale pattern for the high-precision matrix
+    tones_16 = [
+        [24, 150, 70, 210, 45, 175, 95, 30],
+        [185, 60, 220, 35, 140, 20, 195, 110],
+        [80, 195, 30, 165, 220, 90, 40, 170],
+        [205, 50, 130, 85, 30, 200, 155, 65],
+    ]
+
+    # Draw left (before) matrix
+    scan = ease(seg(t, 0.04, 0.30))
+    for r in range(rows):
+        for col in range(cols_l):
+            cx0 = gx0 + col * cw + 1.0
+            cy0 = gy0 + r * ch + 1.0
+            cx1 = gx0 + (col + 1) * cw - 1.0
+            cy1 = gy0 + (r + 1) * ch - 1.0
+            tone = tones_16[r][col]
+            c.rrect((cx0, cy0, cx1, cy1), fill=tone, radius=1.2, alpha=vis)
+    c.rrect((gx0, gy0, gx0 + gw, gy0 + gh), outline=T.DARK, width=1.1, radius=2.0, name="before_grid", track=True)
+    c.text(gx0 + gw / 2, gy0 + gh + 12.0, sb.before, size=T.LABEL_SIZE, weight=600, color=T.LABEL,
+           anchor="mm", name=f"before:{sb.before}")
+
+    # Compression progress -> right (after) narrow matrix
+    comp = ease(seg(t, 0.24, 0.56))
+    rw = gw / ratio
+    rx0 = 192.0
+    if comp > 0.01:
+        # Subtle transfer arrow between grids
+        arr_x0 = gx0 + gw + 12.0
+        arr_x1 = rx0 - 12.0
+        cur_x = lerp(arr_x0, arr_x1, comp)
+        c.line([(arr_x0, gy0 + gh / 2), (cur_x, gy0 + gh / 2)], color=T.MID, width=1.1, alpha=vis * comp)
+
+        # Quantized coarse cells (4 shades only)
+        cols_r = max(2, cols_l // ratio)
+        rcw = rw / cols_r
+        for r in range(rows):
+            for col in range(cols_r):
+                src_v = tones_16[r][min(cols_l - 1, col * ratio)]
+                q_v = 25 if src_v < 70 else (105 if src_v < 140 else (175 if src_v < 200 else 225))
+                cx0 = rx0 + col * rcw + 0.8
+                cy0 = gy0 + r * ch + 1.0
+                cx1 = rx0 + (col + 1) * rcw - 0.8
+                cy1 = gy0 + (r + 1) * ch - 1.0
+                c.rrect((cx0, cy0, cx1, cy1), fill=q_v, radius=1.0, alpha=vis * comp)
+        c.rrect((rx0, gy0, rx0 + rw, gy0 + gh), outline=T.DARK, width=1.1, radius=2.0, name="after_grid", track=True)
+        c.text(rx0 + rw / 2, gy0 + gh + 12.0, sb.after, size=T.LABEL_SIZE, weight=600, color=T.DARK,
+               anchor="mm", alpha=comp * vis, name=f"after:{sb.after}")
+
+    # Memory comparison bars underneath
+    bar_y = 148.0
+    bar_h = 8.0
+    c.rrect((gx0, bar_y - bar_h / 2, gx0 + gw, bar_y + bar_h / 2), fill=T.LIGHT, radius=3.0, alpha=vis)
+    c.text(gx0 + gw + 8.0, bar_y + 0.3, sb.bar_label, size=T.LABEL_SIZE, color=T.FAINT_LABEL,
+           anchor="lm", alpha=vis, name=f"bar:{sb.bar_label}")
+    if comp > 0.01:
+        cur_rw = lerp(gw * 0.45, rw, comp)
+        c.rrect((rx0, bar_y - bar_h / 2, rx0 + cur_rw, bar_y + bar_h / 2), fill=T.DARK, radius=3.0, alpha=vis * comp)
+
+    draw_caption(c, sb)
+
+
+def _quad_bezier(p0: tuple[float, float], p1: tuple[float, float], p2: tuple[float, float], steps: int = 24) -> list[tuple[float, float]]:
+    pts: list[tuple[float, float]] = []
+    for i in range(steps + 1):
+        u = i / steps
+        v = 1.0 - u
+        x = v * v * p0[0] + 2 * v * u * p1[0] + u * u * p2[0]
+        y = v * v * p0[1] + 2 * v * u * p1[1] + u * u * p2[1]
+        pts.append((x, y))
+    return pts
+
+
+def draw_window(c: Canvas, sb: Storyboard, t: float) -> None:
+    """Sliding window attention: token row with moving frame and curved look-back arcs."""
+    n = sb.tokens
+    win = sb.window
+    vis = fade_ends(t, 0.04)
+
+    tok = 14.0
+    pitch = min(22.0, (T.BASE_W - 36.0) / max(1, n))
+    total_w = (n - 1) * pitch + tok
+    x0 = (T.BASE_W - total_w) / 2 + tok / 2
+    cy = 128.0
+    xs = [x0 + i * pitch for i in range(n)]
+
+    max_shift = n - win
+    # Discrete step-and-hold motion so the window cleanly frames full tokens
+    step_prog = seg(t, 0.06, 0.88) * max_shift
+    step_i = min(max_shift - 1, int(step_prog)) if max_shift > 0 else 0
+    step_local = step_prog - step_i
+    shift_f = float(max_shift) if step_prog >= max_shift else step_i + ease(seg(step_local, 0.45, 0.92))
+    head_idx = min(n - 1, int(round(shift_f)) + win - 1)
+
+    # Frame around [shift_f .. shift_f + win - 1]
+    pad = 4.5
+    fx0 = x0 + shift_f * pitch - tok / 2 - pad
+    fx1 = x0 + (shift_f + win - 1) * pitch + tok / 2 + pad
+    fy0 = cy - tok / 2 - pad
+    fy1 = cy + tok / 2 + pad
+
+    # Curved look-back arcs from rightmost token in window to the previous win-1 tokens
+    head_x = x0 + (shift_f + win - 1) * pitch
+    arc_y0 = fy0 - 1.0
+    for back in range(1, win):
+        target_x = head_x - back * pitch
+        mid_x = (head_x + target_x) / 2
+        arc_h = 16.0 + back * 12.0
+        pts = _quad_bezier((head_x, arc_y0), (mid_x, arc_y0 - arc_h), (target_x, arc_y0))
+        arc_col = T.DARK if back <= 2 else T.MID
+        c.line(pts, color=arc_col, width=1.1, alpha=vis)
+
+    # Draw tokens
+    for i, tx in enumerate(xs):
+        if i < shift_f - 0.35:
+            # Dropped out behind window
+            c.token(tx, cy, T.PALE, size=tok, alpha=vis)
+        elif i <= shift_f + win - 0.65:
+            # Inside active window
+            tone = T.INK if i == head_idx else T.DARK
+            c.token(tx, cy, tone, size=tok, alpha=vis)
+        else:
+            # Future tokens not yet reached
+            c.rrect((tx - tok / 2, cy - tok / 2, tx + tok / 2, cy + tok / 2),
+                    fill=T.BG, outline=T.LIGHT, width=1.0, radius=T.RADIUS, alpha=vis)
+
+    # Crisp window frame on top
+    c.rrect((fx0, fy0, fx1, fy1), outline=T.DARK, width=1.3, radius=4.5, alpha=vis, name="window_frame")
+    draw_caption(c, sb)
+
+
+def draw_cache(c: Canvas, sb: Storyboard, t: float) -> None:
+    """Prompt / Prefix caching: shared cached prefix bracket + cascading latency bars."""
+    pref = sb.prefix
+    suff = sb.suffix
+    total = pref + suff
+    runs = sb.runs or ["1st ask", "2nd ask", "3rd ask"]
+    vis = fade_ends(t, 0.04)
+
+    tok = 14.0
+    pitch = min(20.0, (T.BASE_W - 44.0) / max(1, total))
+    x0 = 24.0 + tok / 2
+    row_y = 66.0
+    xs = [x0 + i * pitch for i in range(total)]
+
+    # Timeline: 3 runs animate in sequence
+    # Run 0 (1st ask): 0.04..0.38 -> scans all tokens (full bar)
+    # Run 1 (2nd ask): 0.42..0.64 -> prefix stays cached grey, only suffix computes (short bar)
+    # Run 2 (3rd ask): 0.68..0.88 -> prefix stays cached grey, only suffix computes (short bar)
+    r0 = ease(seg(t, 0.04, 0.36))
+    r1 = ease(seg(t, 0.42, 0.62)) if len(runs) >= 2 else 0.0
+    r2 = ease(seg(t, 0.68, 0.86)) if len(runs) >= 3 else 0.0
+
+    # Determine which tokens are currently highlighted
+    for i, tx in enumerate(xs):
+        is_prefix = i < pref
+        if t < 0.38:
+            # First pass computes every token left-to-right
+            prog = r0 * total
+            if i < int(prog):
+                tone = T.MID if is_prefix else T.INK
+                c.token(tx, row_y, tone, size=tok, alpha=vis)
+            elif i == int(prog) and r0 > 0.01:
+                c.token(tx, row_y, T.INK, size=tok, alpha=vis)
+                c.line([(tx - tok / 2, row_y + tok / 2 + 3.0), (tx + tok / 2, row_y + tok / 2 + 3.0)],
+                       color=T.INK, width=1.4, alpha=vis)
+            else:
+                c.rrect((tx - tok / 2, row_y - tok / 2, tx + tok / 2, row_y + tok / 2),
+                        fill=T.BG, outline=T.DARK, width=1.0, radius=T.RADIUS, alpha=vis)
+        else:
+            if is_prefix:
+                c.token(tx, row_y, T.MID, size=tok, alpha=vis)
+            else:
+                # Suffix flashes ink on each repeat run
+                active_run = (0.42 <= t <= 0.62) or (0.68 <= t <= 0.86)
+                tone = T.INK if active_run else T.DARK
+                c.token(tx, row_y, tone, size=tok, alpha=vis)
+
+    # Cached prefix bracket (appears once 1st pass finishes prefix)
+    br_a = ease(seg(t, 0.28, 0.36)) * vis
+    if br_a > 0.02:
+        bx0 = xs[0] - tok / 2
+        bx1 = xs[pref - 1] + tok / 2
+        by = row_y + tok / 2 + 5.0
+        c.line([(bx0, by - 2.5), (bx0, by), (bx1, by), (bx1, by - 2.5)], color=T.MID, width=1.0, alpha=br_a)
+        c.text((bx0 + bx1) / 2, by + 8.0, sb.prefix_label, size=T.LABEL_SIZE - 0.5, color=T.FAINT_LABEL,
+               anchor="mm", alpha=br_a, name=f"prefix:{sb.prefix_label}")
+
+    # Cascading work/latency bars
+    bar_x0 = 74.0
+    full_w = 166.0
+    short_w = max(28.0, full_w * (suff / total))
+    bar_h = 8.0
+    bar_ys = [116.0, 136.0, 156.0]
+    bar_progs = [r0, r1, r2]
+    bar_widths = [full_w, short_w, short_w]
+
+    for idx, label in enumerate(runs):
+        bp = bar_progs[idx]
+        if bp <= 0.01:
+            continue
+        by = bar_ys[idx]
+        c.text(bar_x0 - 8.0, by + 0.3, label, size=T.LABEL_SIZE, color=T.LABEL, anchor="rm",
+               alpha=min(1.0, bp * 3.0) * vis, name=f"run:{label}")
+        bw = max(4.0, bar_widths[idx] * bp)
+        c.rrect((bar_x0, by - bar_h / 2, bar_x0 + bw, by + bar_h / 2), fill=T.INK, radius=3.0, alpha=vis)
+
+    draw_caption(c, sb)
+
+
+def draw_route(c: Canvas, sb: Storyboard, t: float) -> None:
+    """Model routing: diamond router splits easy requests to small model and hard to big model."""
+    vis = fade_ends(t, 0.04)
+    rx, ry = 76.0, 108.0
+    dr = 9.0
+
+    sx, sy, sw, sh = 164.0, 72.0, 54.0, 24.0
+    bx, by, bw, bh = 164.0, 144.0, 58.0, 32.0
+
+    # Branch paths
+    c.line([(16.0, ry), (rx - dr, ry)], color=T.HAIRLINE, width=1.0)
+    c.line([(rx + dr * 0.5, ry - dr * 0.5), (sx - sw / 2, sy)], color=T.HAIRLINE, width=1.0)
+    c.line([(sx + sw / 2, sy), (248.0, sy)], color=T.HAIRLINE, width=1.0)
+    c.line([(rx + dr * 0.5, ry + dr * 0.5), (bx - bw / 2, by)], color=T.HAIRLINE, width=1.0)
+    c.line([(bx + bw / 2, by), (248.0, by)], color=T.HAIRLINE, width=1.0)
+
+    # Branch labels clear of lines
+    c.text(106.0, 68.0, sb.easy_label, size=T.LABEL_SIZE, color=T.FAINT_LABEL, anchor="mm", name=f"easy:{sb.easy_label}")
+    c.text(106.0, 148.0, sb.hard_label, size=T.LABEL_SIZE, color=T.FAINT_LABEL, anchor="mm", name=f"hard:{sb.hard_label}")
+
+    # Diamond router
+    diamond = [(rx, ry - dr), (rx + dr, ry), (rx, ry + dr), (rx - dr, ry), (rx, ry - dr)]
+    c.draw.polygon([(c.p(x), c.p(y)) for x, y in diamond[:-1]], fill=T.grey(T.BG))
+    c.line(diamond, color=T.DARK, width=1.2)
+
+    # Small (outlined) and Big (solid ink) model boxes
+    c.rrect((sx - sw / 2, sy - sh / 2, sx + sw / 2, sy + sh / 2), fill=T.BG, outline=T.DARK,
+            width=1.1, radius=T.BOX_RADIUS, name="small_box", track=True)
+    c.text(sx, sy + 0.3, sb.small_label, size=T.LABEL_SIZE, weight=600, color=T.DARK,
+           anchor="mm", name=f"small:{sb.small_label}", owner="small_box")
+
+    c.rrect((bx - bw / 2, by - bh / 2, bx + bw / 2, by + bh / 2), fill=T.INK,
+            radius=T.BOX_RADIUS, name="big_box", track=True)
+    c.text(bx, by - 3.0, sb.big_label, size=T.LABEL_SIZE, weight=600, color=255,
+           anchor="mm", name=f"big:{sb.big_label}", owner="big_box")
+
+    # 3 sequential requests: easy, hard, easy
+    reqs = [("easy", 0.0, 0.32), ("hard", 0.33, 0.68), ("easy", 0.69, 0.99)]
+    for kind, t0, t1 in reqs:
+        if not (t0 <= t <= t1):
+            continue
+        p = (t - t0) / (t1 - t0)
+        tok_sz = 6.5 if kind == "easy" else 11.5
+        if p < 0.28:
+            # Approach router
+            u = ease(p / 0.28)
+            c.token(lerp(20.0, rx - dr - 4.0, u), ry, T.INK, size=tok_sz, alpha=vis)
+        elif p < 0.56:
+            # Route to target box
+            u = ease((p - 0.28) / 0.28)
+            tx = lerp(rx + dr, (sx - sw / 2) if kind == "easy" else (bx - bw / 2), u)
+            ty = lerp(ry, sy if kind == "easy" else by, u)
+            c.token(tx, ty, T.INK, size=tok_sz, alpha=vis)
+        elif p < 0.72:
+            # Processing inside box
+            if kind == "hard":
+                # Subtle 3 dots inside big box
+                for di in range(3):
+                    dot_a = 0.4 + 0.6 * math.sin(((p - 0.56) / 0.16) * math.pi + di * 0.8) ** 2
+                    c.circle(bx - 7.0 + di * 7.0, by + 7.5, 1.8, fill=255, alpha=dot_a * vis)
+        else:
+            # Exit right
+            u = ease((p - 0.72) / 0.28)
+            ex = lerp((sx + sw / 2 + 4.0) if kind == "easy" else (bx + bw / 2 + 4.0), 244.0, u)
+            ey = sy if kind == "easy" else by
+            c.circle(ex, ey, tok_sz / 2.2, fill=T.INK, alpha=(1.0 - seg(p, 0.90, 1.0)) * vis)
+
+    draw_caption(c, sb)
+
+
+DRAWERS = {
+    "flow": draw_flow,
+    "compare": draw_compare,
+    "gate": draw_gate,
+    "loop": draw_loop,
+    "batch": draw_batch,
+    "experts": draw_experts,
+    "speculate": draw_speculate,
+    "compress": draw_compress,
+    "window": draw_window,
+    "cache": draw_cache,
+    "route": draw_route,
+}
 
 
 # ---------------------------------------------------------------------------

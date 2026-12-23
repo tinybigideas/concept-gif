@@ -1,0 +1,7 @@
+{
+  "title": "Mixture of experts",
+  "template": "experts",
+  "experts": 8,
+  "active": 2,
+  "caption": "only 2 of 8 experts fire"
+}

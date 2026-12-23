@@ -1,0 +1,7 @@
+{
+  "title": "Sliding window",
+  "template": "window",
+  "tokens": 9,
+  "window": 5,
+  "caption": "only looks back 4 tokens"
+}

@@ -1,0 +1,9 @@
+{
+  "title": "Model routing",
+  "template": "route",
+  "easy_label": "easy",
+  "hard_label": "hard",
+  "small_label": "small",
+  "big_label": "big",
+  "caption": "small model first, big only when hard"
+}

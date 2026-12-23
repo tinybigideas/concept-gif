@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from concept_gif.schema import SpecError, load_spec, parse_spec_text, validate
+from concept_gif.schema import TEMPLATES, SpecError, load_spec, parse_spec_text, validate
 
 FLOW = {"title": "RAG pipeline", "template": "flow", "steps": ["Question", "Retrieve", "Answer"]}
 LOOP = {"title": "Meta-Lobe RSI", "template": "loop", "steps": ["Inner loop", "Ledger", "Meta-Lobe", "Safety gate"]}
@@ -97,7 +97,7 @@ def test_load_examples():
     examples = Path(__file__).resolve().parent.parent / "examples"
     specs = sorted(examples.glob("*.json"))
     assert len(specs) >= 4
-    assert {load_spec(p).template for p in specs} == {"flow", "loop", "compare", "gate"}
+    assert {load_spec(p).template for p in specs} == set(TEMPLATES)
 
 
 def test_yaml_optional(tmp_path):
@@ -110,3 +110,26 @@ def test_yaml_optional(tmp_path):
 def test_roundtrip_json():
     sb = validate(GATE)
     assert parse_spec_text(json.dumps(sb.to_dict())).items[1].passes is False
+
+
+@pytest.mark.parametrize("spec", [
+    {"title": "Continuous batching", "template": "batch", "slots": 4, "lengths": [6, 10, 8, 5]},
+    {"title": "Mixture of experts", "template": "experts", "experts": 8, "active": 2},
+    {"title": "Speculative decoding", "template": "speculate", "draft": "small", "verify": "big", "tokens": 5, "accepted": 3},
+    {"title": "Quantization", "template": "compress", "before": "16-bit", "after": "4-bit", "ratio": 4, "bar_label": "memory"},
+    {"title": "Sliding window", "template": "window", "tokens": 9, "window": 5},
+    {"title": "Prompt caching", "template": "cache", "prefix": 6, "suffix": 2, "runs": ["1st ask", "2nd ask", "3rd ask"]},
+    {"title": "Model routing", "template": "route", "easy_label": "easy", "hard_label": "hard", "small_label": "small", "big_label": "big"},
+])
+def test_new_templates_validate_and_roundtrip(spec):
+    sb = validate(spec)
+    assert sb.template == spec["template"]
+    assert validate(sb.to_dict()).to_dict() == sb.to_dict()
+
+
+def test_new_template_invalid_bounds():
+    assert any("active" in e for e in errors_of({"title": "MoE", "template": "experts", "experts": 4, "active": 4}))
+    assert any("accepted" in e for e in errors_of({"title": "Spec", "template": "speculate", "tokens": 4, "accepted": 4}))
+    assert any("window" in e for e in errors_of({"title": "Win", "template": "window", "tokens": 7, "window": 7}))
+    assert any("runs" in e for e in errors_of({"title": "Cache", "template": "cache", "runs": ["only one"]}))
+    assert any("lengths" in e for e in errors_of({"title": "Batch", "template": "batch", "slots": 4, "lengths": [5, 6]}))

@@ -174,3 +174,17 @@ def test_cli_explain_stdin(tmp_path):
                        input="a -> b -> c", capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
     assert out.exists()
+
+
+@pytest.mark.parametrize("prompt,expected", [
+    ("how continuous batching fills GPU slots", "batch"),
+    ("explain mixture of experts routing", "experts"),
+    ("how speculative decoding works", "speculate"),
+    ("quantization from 16-bit to 4-bit", "compress"),
+    ("sliding window attention", "window"),
+    ("how prompt caching reuses a prefix", "cache"),
+    ("model routing from small model to big model", "route"),
+])
+def test_offline_planner_routes_new_templates(prompt, expected):
+    sb = plan_offline(prompt)
+    assert sb.template == expected

@@ -1,0 +1,13 @@
+{
+  "title": "Prompt caching",
+  "template": "cache",
+  "prefix": 6,
+  "suffix": 2,
+  "prefix_label": "cached",
+  "runs": [
+    "1st ask",
+    "2nd ask",
+    "3rd ask"
+  ],
+  "caption": "reuse shared prefix, compute only the tail"
+}

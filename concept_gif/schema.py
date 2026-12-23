@@ -18,7 +18,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-TEMPLATES = ("flow", "compare", "gate", "loop")
+TEMPLATES = (
+    "flow",
+    "compare",
+    "gate",
+    "loop",
+    "batch",
+    "experts",
+    "speculate",
+    "compress",
+    "window",
+    "cache",
+    "route",
+)
 TONES = ("ink", "dark", "mid", "light", "pale", "outline")
 
 MAX_TITLE_WORDS = 5
@@ -36,11 +48,43 @@ LIMITS = {
     "gate": (2, 4),
 }
 
-ALLOWED_FIELDS = {"title", "template", "steps", "stages", "lanes", "items", "gate", "caption", "fps", "duration"}
+ALLOWED_FIELDS = {
+    "title",
+    "template",
+    "steps",
+    "stages",
+    "lanes",
+    "items",
+    "gate",
+    "caption",
+    "fps",
+    "duration",
+    "slots",
+    "lengths",
+    "experts",
+    "active",
+    "draft",
+    "verify",
+    "tokens",
+    "accepted",
+    "before",
+    "after",
+    "ratio",
+    "bar_label",
+    "window",
+    "prefix",
+    "suffix",
+    "prefix_label",
+    "runs",
+    "easy_label",
+    "hard_label",
+    "small_label",
+    "big_label",
+}
 
 
 class SpecError(ValueError):
-    """Raised when a storyboard is invalid. ``errors`` lists every problem."""
+    """Raised when a storyboard is invalid. errors lists every problem."""
 
     def __init__(self, errors: list[str]):
         super().__init__("; ".join(errors))
@@ -68,6 +112,27 @@ class Storyboard:
     lanes: list[Lane] = field(default_factory=list)
     items: list[Item] = field(default_factory=list)
     gate: str = "gate"
+    slots: int = 4
+    lengths: list[int] = field(default_factory=list)
+    experts: int = 8
+    active: int = 2
+    draft: str = "small"
+    verify: str = "big"
+    tokens: int = 5
+    accepted: int = 3
+    window: int = 5
+    before: str = "16-bit"
+    after: str = "4-bit"
+    ratio: int = 4
+    bar_label: str = "memory"
+    prefix: int = 6
+    suffix: int = 2
+    prefix_label: str = "cached"
+    runs: list[str] = field(default_factory=list)
+    easy_label: str = "easy"
+    hard_label: str = "hard"
+    small_label: str = "small"
+    big_label: str = "big"
     caption: str = ""
     fps: int = 20
     duration: float = 6.0
@@ -76,11 +141,41 @@ class Storyboard:
         d: dict[str, Any] = {"title": self.title, "template": self.template}
         if self.template in ("flow", "loop"):
             d["steps"] = list(self.steps)
-        if self.template == "compare":
+        elif self.template == "compare":
             d["lanes"] = [{"label": l.label, "count": l.count, "tone": l.tone} for l in self.lanes]
-        if self.template == "gate":
+        elif self.template == "gate":
             d["gate"] = self.gate
             d["items"] = [{"label": i.label, "passes": i.passes} for i in self.items]
+        elif self.template == "batch":
+            d["slots"] = self.slots
+            if self.lengths:
+                d["lengths"] = list(self.lengths)
+        elif self.template == "experts":
+            d["experts"] = self.experts
+            d["active"] = self.active
+        elif self.template == "speculate":
+            d["draft"] = self.draft
+            d["verify"] = self.verify
+            d["tokens"] = self.tokens
+            d["accepted"] = self.accepted
+        elif self.template == "compress":
+            d["before"] = self.before
+            d["after"] = self.after
+            d["ratio"] = self.ratio
+            d["bar_label"] = self.bar_label
+        elif self.template == "window":
+            d["tokens"] = self.tokens
+            d["window"] = self.window
+        elif self.template == "cache":
+            d["prefix"] = self.prefix
+            d["suffix"] = self.suffix
+            d["prefix_label"] = self.prefix_label
+            d["runs"] = list(self.runs)
+        elif self.template == "route":
+            d["easy_label"] = self.easy_label
+            d["hard_label"] = self.hard_label
+            d["small_label"] = self.small_label
+            d["big_label"] = self.big_label
         if self.caption:
             d["caption"] = self.caption
         d["fps"] = self.fps
@@ -109,6 +204,15 @@ def _label(value: Any, name: str, errors: list[str]) -> str:
     return _check_text(value, name, MAX_LABEL_WORDS, MAX_LABEL_CHARS, errors)
 
 
+def _check_int(value: Any, name: str, lo: int, hi: int, default: int, errors: list[str]) -> int:
+    if value is None:
+        return default
+    if not isinstance(value, int) or isinstance(value, bool) or not (lo <= value <= hi):
+        errors.append(f"{name} must be an integer between {lo} and {hi}")
+        return default
+    return value
+
+
 def _check_count(n: int, template: str, errors: list[str], what: str) -> None:
     lo, hi = LIMITS[template]
     if n < lo:
@@ -130,29 +234,32 @@ def validate(data: Any) -> Storyboard:
     if template not in TEMPLATES:
         errors.append(f"template must be one of {', '.join(TEMPLATES)}")
         raise SpecError(errors)
+
     caption = _check_text(data.get("caption"), "caption", MAX_CAPTION_WORDS, MAX_CAPTION_CHARS, errors, required=False)
 
     fps = data.get("fps", 20)
-    if isinstance(fps, bool) or not isinstance(fps, int) or not 10 <= fps <= 25:
+    if not isinstance(fps, int) or isinstance(fps, bool) or not (10 <= fps <= 25):
         errors.append("fps must be an integer between 10 and 25")
         fps = 20
-    duration = data.get("duration", 6.0)
-    if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not 3 <= duration <= 12:
-        errors.append("duration must be a number of seconds between 3 and 12")
-        duration = 6.0
 
-    sb = Storyboard(title=title, template=str(template), caption=caption, fps=fps, duration=float(duration))
+    duration = data.get("duration", 6.0)
+    if not isinstance(duration, (int, float)) or isinstance(duration, bool) or not (2.0 <= float(duration) <= 12.0):
+        errors.append("duration must be a number between 2 and 12 seconds")
+        duration = 6.0
+    duration = float(duration)
+
+    sb = Storyboard(title=title, template=template, caption=caption, fps=fps, duration=duration)
 
     if template in ("flow", "loop"):
         raw = data.get("steps", data.get("stages"))
         if not isinstance(raw, list):
             errors.append(f"{template} needs a 'steps' list")
             raw = []
-        for i, s in enumerate(raw):
-            sb.steps.append(_label(s.get("label") if isinstance(s, dict) else s, f"steps[{i}]", errors))
-        _check_count(len(raw), str(template), errors, "steps")
-        if len(set(sb.steps)) != len(sb.steps):
-            errors.append("steps must be unique")
+        steps = [_label(x, f"steps[{i}]", errors) for i, x in enumerate(raw)]
+        _check_count(len(steps), template, errors, "steps")
+        if len(set(s.lower() for s in steps)) != len(steps):
+            errors.append("step labels must be unique")
+        sb.steps = steps
     elif template == "compare":
         raw = data.get("lanes")
         if not isinstance(raw, list):
@@ -164,8 +271,8 @@ def validate(data: Any) -> Storyboard:
                 continue
             label = _label(l.get("label"), f"lanes[{i}].label", errors)
             count = l.get("count")
-            if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 10:
-                errors.append(f"lanes[{i}].count must be an integer from 1 to 10")
+            if not isinstance(count, int) or isinstance(count, bool) or not (1 <= count <= 10):
+                errors.append(f"lanes[{i}].count must be an integer between 1 and 10")
                 count = 1
             tone = l.get("tone", "mid")
             if tone not in TONES:
@@ -190,6 +297,53 @@ def validate(data: Any) -> Storyboard:
                 passes = False
             sb.items.append(Item(label, passes))
         _check_count(len(raw), "gate", errors, "items")
+    elif template == "batch":
+        sb.slots = _check_int(data.get("slots"), "slots", 2, 5, 4, errors)
+        raw_lengths = data.get("lengths")
+        if raw_lengths is not None:
+            if not isinstance(raw_lengths, list) or len(raw_lengths) != sb.slots:
+                errors.append(f"lengths must be a list of {sb.slots} integers")
+            else:
+                lens: list[int] = []
+                for i, v in enumerate(raw_lengths):
+                    lens.append(_check_int(v, f"lengths[{i}]", 3, 18, 8, errors))
+                sb.lengths = lens
+    elif template == "experts":
+        sb.experts = _check_int(data.get("experts"), "experts", 4, 8, 8, errors)
+        sb.active = _check_int(data.get("active"), "active", 1, 3, 2, errors)
+        if sb.active >= sb.experts:
+            errors.append("active must be less than experts")
+    elif template == "speculate":
+        sb.draft = _label(data.get("draft", "small"), "draft", errors)
+        sb.verify = _label(data.get("verify", "big"), "verify", errors)
+        sb.tokens = _check_int(data.get("tokens"), "tokens", 3, 6, 5, errors)
+        default_acc = max(1, sb.tokens - 1)
+        sb.accepted = _check_int(data.get("accepted"), "accepted", 1, sb.tokens - 1, min(3, default_acc), errors)
+    elif template == "compress":
+        sb.before = _label(data.get("before", "16-bit"), "before", errors)
+        sb.after = _label(data.get("after", "4-bit"), "after", errors)
+        sb.ratio = _check_int(data.get("ratio"), "ratio", 2, 4, 4, errors)
+        sb.bar_label = _label(data.get("bar_label", "memory"), "bar_label", errors)
+    elif template == "window":
+        sb.tokens = _check_int(data.get("tokens"), "tokens", 7, 11, 9, errors)
+        sb.window = _check_int(data.get("window"), "window", 3, 5, 5, errors)
+        if sb.window >= sb.tokens:
+            errors.append("window must be smaller than tokens")
+    elif template == "cache":
+        sb.prefix = _check_int(data.get("prefix"), "prefix", 3, 8, 6, errors)
+        sb.suffix = _check_int(data.get("suffix"), "suffix", 1, 3, 2, errors)
+        sb.prefix_label = _label(data.get("prefix_label", "cached"), "prefix_label", errors)
+        raw_runs = data.get("runs", ["1st ask", "2nd ask", "3rd ask"])
+        if not isinstance(raw_runs, list) or not (2 <= len(raw_runs) <= 3):
+            errors.append("runs must be a list of 2 or 3 short labels")
+            sb.runs = ["1st ask", "2nd ask", "3rd ask"]
+        else:
+            sb.runs = [_label(r, f"runs[{i}]", errors) for i, r in enumerate(raw_runs)]
+    elif template == "route":
+        sb.easy_label = _label(data.get("easy_label", "easy"), "easy_label", errors)
+        sb.hard_label = _label(data.get("hard_label", "hard"), "hard_label", errors)
+        sb.small_label = _label(data.get("small_label", "small"), "small_label", errors)
+        sb.big_label = _label(data.get("big_label", "big"), "big_label", errors)
 
     if errors:
         raise SpecError(errors)

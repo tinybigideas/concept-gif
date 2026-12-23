@@ -18,6 +18,13 @@ SPECS = {
     "gate": {"title": "Safety gate", "template": "gate", "gate": "checks",
              "items": [{"label": "safe tweak", "passes": True}, {"label": "edit tests", "passes": False},
                        {"label": "lower limit", "passes": True}]},
+    "batch": {"title": "Continuous batching", "template": "batch", "slots": 4, "lengths": [8, 14, 10, 6]},
+    "experts": {"title": "Mixture of experts", "template": "experts", "experts": 8, "active": 2},
+    "speculate": {"title": "Speculative decoding", "template": "speculate", "draft": "small", "verify": "big", "tokens": 5, "accepted": 3},
+    "compress": {"title": "Quantization", "template": "compress", "before": "16-bit", "after": "4-bit", "ratio": 4},
+    "window": {"title": "Sliding window", "template": "window", "tokens": 9, "window": 5},
+    "cache": {"title": "Prompt caching", "template": "cache", "prefix": 6, "suffix": 2, "runs": ["1st ask", "2nd ask", "3rd ask"]},
+    "route": {"title": "Model routing", "template": "route", "easy_label": "easy", "hard_label": "hard", "small_label": "small", "big_label": "big"},
 }
 
 
