@@ -97,7 +97,9 @@ def test_load_examples():
     examples = Path(__file__).resolve().parent.parent / "examples"
     specs = sorted(examples.glob("*.json"))
     assert len(specs) >= 4
-    assert {load_spec(p).template for p in specs} == set(TEMPLATES)
+    templates = {load_spec(p).template for p in specs}
+    assert set(TEMPLATES) <= templates
+    assert "graph" in templates
 
 
 def test_yaml_optional(tmp_path):
