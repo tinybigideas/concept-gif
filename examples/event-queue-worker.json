@@ -1,0 +1,7 @@
+{
+  "title": "Event queue worker",
+  "template": "event-queue-worker",
+  "caption": "retry twice, then dead-letter",
+  "fps": 20,
+  "duration": 6.0
+}

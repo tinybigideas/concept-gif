@@ -1,13 +1,10 @@
-import json
 from pathlib import Path
 
 import pytest
 from PIL import Image, ImageSequence
 
-from concept_gif import theme as T
 from concept_gif.renderer import Canvas, LayoutError, Tracked, check_layout, render_frames, render_gif
 from concept_gif.schema import validate
-from gifinfo import gif_delays
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 SPECS = {
@@ -124,11 +121,11 @@ def test_loop_token_is_tracked_and_never_touches_labels():
         seen += 1
         return original(self, cx, cy, *a, **k)
 
-    Canvas.token = spy
+    Canvas.token = spy  # type: ignore[method-assign]
     try:
         frames, problems = render_frames(sb)
     finally:
-        Canvas.token = original
+        Canvas.token = original  # type: ignore[method-assign]
     assert problems == []
     assert seen > 10  # the token is drawn on the arcs between nodes
 
@@ -137,6 +134,7 @@ def test_loop_token_is_tracked_and_never_touches_labels():
 def test_loop_token_stays_outside_nodes_pixel_check(n):
     """Every loop arc point where the moving token travels stays strictly outside all node boxes."""
     import math
+
     from concept_gif.renderer import loop_arcs
     cx, cy, rx, ry, nw, nh, clearance = 132.0, 112.0, 84.0, 50.0, 54.0, 22.0, 6.0
     angles = [-math.pi / 2 + 2 * math.pi * i / n for i in range(n)]
