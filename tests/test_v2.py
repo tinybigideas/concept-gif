@@ -47,13 +47,19 @@ def run_cli(*args, cwd=None):
     )
 
 
+def _min_grey(frame: Image.Image) -> int:
+    for value, count in enumerate(frame.histogram()):
+        if count:
+            return value
+    return 255
+
+
 def _gif_stats(path: Path) -> tuple[int, int, int, int]:
     raw = path.read_bytes()
     assert raw[:6] in (b"GIF87a", b"GIF89a")
     im = Image.open(path)
     frames = [f.convert("L") for f in ImageSequence.Iterator(im)]
-    extrema = [fr.getextrema() for fr in frames]
-    ink = sum(1 for lo, hi in extrema if lo < 250)
+    ink = sum(1 for fr in frames if _min_grey(fr) < 250)
     return im.size[0], im.size[1], len(frames), ink
 
 
@@ -176,9 +182,8 @@ def test_systems_templates_render_empirically(tmp_path, template):
     # at least one frame is not a blank white canvas
     im = Image.open(out)
     mid = im.convert("L")
-    extrema = mid.getextrema()
-    assert isinstance(extrema[0], (int, float)) and isinstance(extrema[1], (int, float))
-    assert extrema[0] < 250 and extrema[1] == 255
+    assert _min_grey(mid) < 250
+    assert max(i for i, count in enumerate(mid.histogram()) if count) == 255
 
 
 def test_existing_storyboard_render_still_works(tmp_path):
