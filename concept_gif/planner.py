@@ -250,7 +250,8 @@ def plan_offline(text: str, template: str | None = None) -> Storyboard:
             its[0]["passes"] = True
         data = {"title": title, "template": "gate", "gate": gate_name, "items": its}
     elif tpl in ("batch", "experts", "speculate", "compress", "window", "cache", "route",
-                "attention", "diffusion", "lora", "rlhf", "backprop", "bpe"):
+                "attention", "diffusion", "lora", "rlhf", "backprop", "bpe",
+                "edge-cache-swr", "circuit-breaker", "rag-pipeline", "event-queue-worker", "rsi-loop"):
         data = {"title": title, "template": tpl}
     else:
         lo, hi = LIMITS[tpl]

@@ -9,7 +9,7 @@ Every GIF uses the same quiet style: a bold title in the top-left corner, crisp 
 geometry, tiny one-to-three-word labels, and a 4:3 white canvas. A built-in layout check
 refuses any frame where text would overlap, crowd or clip, so the output stays readable.
 
-**Contents:** [Install](#install) · [Quickstart](#quickstart--3-ways-to-make-a-gif) · [All 11 templates](#all-11-templates) · [Popular AI & CS concept examples](#popular-ai--cs-concept-examples) · [Storyboard schema](#storyboard-schema) · [CLI reference](#cli-reference) · [Python API](#python-api) · [Why greyscale](#why-greyscale-minimal-diagrams-work) · [Tests](#running-tests) · [Licence](#licence)
+**Contents:** [Install](#install) · [Quickstart](#quickstart--3-ways-to-make-a-gif) · [Declarative specs](#declarative-specs-templates-init-render) · [All 11 templates](#all-11-templates) · [Popular AI & CS concept examples](#popular-ai--cs-concept-examples) · [Engineering & systems templates](#engineering--systems-templates) · [Storyboard schema](#storyboard-schema) · [CLI reference](#cli-reference) · [Python API](#python-api) · [Why greyscale](#why-greyscale-minimal-diagrams-work) · [Tests](#running-tests) · [Licence](#licence)
 
 ## Install
 
@@ -111,6 +111,54 @@ concept-gif render examples/meta-lobe-rsi.json -o meta-lobe-rsi.gif
 ![Meta-Lobe RSI: Inner loop, Ledger, Meta-Lobe and Safety gate around a cycle](examples/meta-lobe-rsi.gif)
 
 > Tip: `--save-spec` keeps the storyboard a model produced, so you can tweak a label and re-render without calling the model again.
+
+## Declarative specs: templates, init, render
+
+v2 adds a small authoring loop on top of the existing storyboard commands. JSON always works; YAML needs `pip install 'concept-gif[yaml]'`.
+
+```bash
+concept-gif templates
+concept-gif init edge-cache-swr -o spec.yml
+concept-gif render spec.yml -o out.gif
+```
+
+`templates` lists every built-in template with a one-line description. `init` writes an editable spec. `render` accepts the original storyboard format **and** a freeform graph spec with nodes, directed edges, packet/highlight steps, captions, an optional footer, and configurable FPS / 4:3 dimensions.
+
+A graph spec looks like [`examples/request-path.json`](examples/request-path.json):
+
+```json
+{
+  "title": "Request path",
+  "template": "graph",
+  "nodes": [
+    {"id": "client", "label": "Client", "x": 40, "y": 104},
+    {"id": "edge", "label": "Edge", "x": 132, "y": 104},
+    {"id": "origin", "label": "Origin", "x": 224, "y": 104}
+  ],
+  "edges": [
+    {"from": "client", "to": "edge"},
+    {"from": "edge", "to": "origin"}
+  ],
+  "steps": [
+    {"highlight": ["client"], "caption": "request leaves"},
+    {"packet": {"from": "client", "to": "edge"}, "highlight": ["edge"]},
+    {"packet": {"from": "edge", "to": "origin"}, "highlight": ["origin"]}
+  ],
+  "caption": "nodes, arrows, packets",
+  "footer": "edit labels, then render",
+  "fps": 20,
+  "width": 792,
+  "height": 594
+}
+```
+
+```bash
+concept-gif render examples/request-path.json -o request-path.gif
+```
+
+![Request path: a packet moves from Client to Edge to Origin](examples/request-path.gif)
+
+Existing commands stay the same: `explain`, `plan`, `validate`, and `render` of the original storyboard JSON/YAML files.
 
 ## All 11 templates
 
@@ -506,12 +554,114 @@ concept-gif render examples/bpe-tokenisation.json -o bpe-tokenisation.gif
 
 ![BPE tokenisation: the characters l o w e s t merge pair by pair into low and est, then into the single token lowest](examples/bpe-tokenisation.gif)
 
+## Engineering & systems templates
+
+Five templates for common backend and research loops. Each one needs only a `title` (plus an optional `caption`) and keeps the same greyscale 4:3 style.
+
+| Template | What it shows | Example |
+| --- | --- | --- |
+| [`edge-cache-swr`](#edge-cache-swr--cdn-stale-while-revalidate) | cache hit, then stale serve plus async revalidate | Edge cache SWR |
+| [`circuit-breaker`](#circuit-breaker--closed-open-half-open) | closed, open, half-open, recovery probe | Circuit breaker |
+| [`rag-pipeline`](#rag-pipeline--embed-search-rerank-answer) | query, embed, vector search, rerank, context, answer | RAG retrieval |
+| [`event-queue-worker`](#event-queue-worker--retry-and-dead-letter) | producer, queue, workers, retry, dead-letter | Event queue worker |
+| [`rsi-loop`](#rsi-loop--propose-score-keep-or-revert) | propose a diff, score it, keep or revert | RSI coding loop |
+
+### `edge-cache-swr` — CDN stale-while-revalidate
+
+**When to use:** an edge node answers from cache; a stale hit is served immediately while the origin revalidates in the background.
+
+![Edge cache SWR: stale hit, then revalidate](examples/edge-cache-swr.gif)
+
+```json
+{
+  "title": "Edge cache SWR",
+  "template": "edge-cache-swr",
+  "caption": "stale hit, then revalidate"
+}
+```
+
+```bash
+concept-gif render examples/edge-cache-swr.json -o edge-cache-swr.gif
+```
+
+### `circuit-breaker` — Closed, Open, Half-open
+
+**When to use:** calls pass while the breaker is closed, trip open after a failure threshold, then a probe decides whether to close again.
+
+![Circuit breaker: trip open, probe, then close](examples/circuit-breaker.gif)
+
+```json
+{
+  "title": "Circuit breaker",
+  "template": "circuit-breaker",
+  "caption": "trip open, probe, then close"
+}
+```
+
+```bash
+concept-gif render examples/circuit-breaker.json -o circuit-breaker.gif
+```
+
+### `rag-pipeline` — Embed, search, rerank, answer
+
+**When to use:** a query is embedded, nearest neighbours are retrieved, results are reranked, and the LLM answers from that context. The older [`examples/rag-pipeline.json`](examples/rag-pipeline.json) still renders with the `flow` template.
+
+![RAG retrieval: embed, search, rerank, answer](examples/rag-retrieval.gif)
+
+```json
+{
+  "title": "RAG retrieval",
+  "template": "rag-pipeline",
+  "caption": "embed, search, rerank, answer"
+}
+```
+
+```bash
+concept-gif render examples/rag-retrieval.json -o rag-retrieval.gif
+```
+
+### `event-queue-worker` — Retry and dead-letter
+
+**When to use:** a producer enqueues work, a worker pool consumes it, a failed job retries, and a poison message lands on the dead-letter queue.
+
+![Event queue worker: retry twice, then dead-letter](examples/event-queue-worker.gif)
+
+```json
+{
+  "title": "Event queue worker",
+  "template": "event-queue-worker",
+  "caption": "retry twice, then dead-letter"
+}
+```
+
+```bash
+concept-gif render examples/event-queue-worker.json -o event-queue-worker.gif
+```
+
+### `rsi-loop` — Propose, score, keep or revert
+
+**When to use:** a coding loop proposes a diff against the current champion, a score gate keeps or reverts it, and the next round starts from the winner.
+
+![RSI coding loop: keep a diff only if it scores](examples/rsi-loop.gif)
+
+```json
+{
+  "title": "RSI coding loop",
+  "template": "rsi-loop",
+  "caption": "keep a diff only if it scores"
+}
+```
+
+```bash
+concept-gif render examples/rsi-loop.json -o rsi-loop.gif
+```
+
 ## Storyboard schema
 
 Common fields for every template:
 
 - `title`: required, at most 5 words and 32 characters.
-- `template`: required, one of the 17 template names above.
+- `template`: required, one of the 22 storyboard template names above, or `graph` for a freeform node-and-edge spec.
 - `caption`: optional, at most 7 words and 44 characters.
 - `fps`: 10-25 (default 20). `duration`: 2-12 seconds (default 6).
 - Labels: at most 3 words and 18 characters.
@@ -523,21 +673,23 @@ with something else, rendering stops with a layout error instead of drawing an u
 ## CLI reference
 
 ```text
-concept-gif [-h] [--version] {render,explain,plan,validate} ...
+concept-gif [-h] [--version] {render,explain,plan,validate,templates,init} ...
 ```
 
 | Command | What it does | Example |
 | --- | --- | --- |
-| `render SPEC -o OUT.gif [--scale {1,2,3,4}]` | Render a JSON or YAML storyboard to a GIF | `concept-gif render examples/sliding-window.json -o window.gif` |
+| `render SPEC -o OUT.gif [--scale {1,2,3,4}]` | Render a JSON or YAML storyboard or graph spec to a GIF | `concept-gif render examples/sliding-window.json -o window.gif` |
 | `explain TEXT -o OUT.gif [options]` | Turn a plain-English description into a GIF | `concept-gif explain "how prompt caching works" -o cache.gif` |
 | `plan TEXT [options]` | Print the storyboard JSON for a description, without rendering | `concept-gif plan "how mixture of experts works"` |
-| `validate SPEC` | Check a storyboard and report every problem | `concept-gif validate examples/quantisation.json` |
+| `validate SPEC` | Check a storyboard or graph spec and report every problem | `concept-gif validate examples/quantisation.json` |
+| `templates` | List built-in templates with short descriptions | `concept-gif templates` |
+| `init TEMPLATE -o SPEC` | Scaffold an editable JSON or YAML spec from a template | `concept-gif init circuit-breaker -o spec.yml` |
 
 Options for `explain` and `plan`:
 
 | Option | Meaning |
 | --- | --- |
-| `--template NAME` | Force one of the 17 templates |
+| `--template NAME` | Force one of the 22 storyboard templates |
 | `--model NAME` | Use an OpenAI-compatible chat model (omit for the offline planner) |
 | `--base-url URL` | API base URL, e.g. `http://localhost:11434/v1` (or set `CONCEPT_GIF_API_URL`) |
 | `--save-spec FILE` | (`explain` only) also write the storyboard JSON |
@@ -583,11 +735,15 @@ render_gif(plan_offline("how sliding window attention works"), "window.gif")
 ```bash
 pip install -e '.[dev]'
 pytest
+ruff check .
+mypy concept_gif tests
 ```
 
-The suite covers schema validation, layout rejection, all seventeen templates, the
-offline planner, the CLI, and GIF checks (white background, greyscale palette,
-infinite loop and total loop duration).
+The suite covers schema validation, layout rejection, all storyboard templates, the
+offline planner, the CLI (`templates`, `init`, `render` with JSON and YAML), graph
+spec errors, and GIF checks (magic bytes, multi-frame animation, non-blank pixels,
+expected dimensions, white background, greyscale palette, infinite loop and total
+loop duration).
 
 ## Licence
 

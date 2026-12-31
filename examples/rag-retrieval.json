@@ -1,0 +1,7 @@
+{
+  "title": "RAG retrieval",
+  "template": "rag-pipeline",
+  "caption": "embed, search, rerank, answer",
+  "fps": 20,
+  "duration": 6.0
+}

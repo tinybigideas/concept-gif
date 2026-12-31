@@ -1,0 +1,7 @@
+{
+  "title": "Edge cache SWR",
+  "template": "edge-cache-swr",
+  "caption": "stale hit, then revalidate",
+  "fps": 20,
+  "duration": 6.0
+}

@@ -31,13 +31,21 @@ Use this skill whenever explaining a complex technical, AI, or systems concept s
    - `loop` — iterative feedback / optimisation cycle
    - `gate` — guardrails, filters, or accept/reject gates
    - `flow` — multi-stage pipeline
+   - `edge-cache-swr` — CDN / edge cache with stale-while-revalidate
+   - `circuit-breaker` — closed / open / half-open breaker
+   - `rag-pipeline` — embed, vector search, rerank, LLM answer
+   - `event-queue-worker` — queue, workers, retry, dead-letter
+   - `rsi-loop` — propose, score, keep or revert
+   - `graph` — custom nodes, directed edges, packets
 
 3. **Render the looping GIF**
    - Install if needed: `pip install git+https://github.com/tinybigideas/concept-gif.git`
    - Generate from plain English:
      `concept-gif explain "<concept description>" -o /tmp/<slug>.gif`
-   - Or validate and render a JSON storyboard:
-     `concept-gif validate <slug>.json && concept-gif render <slug>.json -o /tmp/<slug>.gif`
+   - Or scaffold, edit and render a spec:
+     `concept-gif templates`
+     `concept-gif init <template> -o /tmp/<slug>.json`
+     `concept-gif validate /tmp/<slug>.json && concept-gif render /tmp/<slug>.json -o /tmp/<slug>.gif`
 
 4. **Deliver visual first, text second**
    - Show the looping GIF first so the reader grasps the motion immediately.

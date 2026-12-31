@@ -36,6 +36,11 @@ TEMPLATES = (
     "rlhf",
     "backprop",
     "bpe",
+    "edge-cache-swr",
+    "circuit-breaker",
+    "rag-pipeline",
+    "event-queue-worker",
+    "rsi-loop",
 )
 TONES = ("ink", "dark", "mid", "light", "pale", "outline")
 
@@ -356,7 +361,16 @@ def validate(data: Any) -> Storyboard:
     return sb
 
 
-def parse_spec_text(text: str, fmt: str = "json") -> Storyboard:
+def parse_spec_data(data: Any) -> Storyboard | Any:
+    """Validate a parsed object as a storyboard or a declarative graph spec."""
+    from .graph import is_graph_data, validate_graph
+
+    if is_graph_data(data):
+        return validate_graph(data)
+    return validate(data)
+
+
+def parse_spec_text(text: str, fmt: str = "json") -> Storyboard | Any:
     if fmt == "yaml":
         try:
             import yaml
@@ -368,10 +382,10 @@ def parse_spec_text(text: str, fmt: str = "json") -> Storyboard:
             data = json.loads(text)
         except json.JSONDecodeError as e:
             raise SpecError([f"invalid JSON: {e}"]) from e
-    return validate(data)
+    return parse_spec_data(data)
 
 
-def load_spec(path: str | Path) -> Storyboard:
+def load_spec(path: str | Path) -> Storyboard | Any:
     p = Path(path)
     fmt = "yaml" if p.suffix.lower() in (".yaml", ".yml") else "json"
     return parse_spec_text(p.read_text(encoding="utf-8"), fmt)

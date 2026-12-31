@@ -47,14 +47,20 @@ STROKE = 1.0
 class Theme:
     scale: int = 3
     supersample: int = 2
+    width: int | None = None
+    height: int | None = None
 
     @property
     def unit(self) -> float:
         """Pixels per design unit on the supersampled canvas."""
+        if self.width:
+            return float(self.width / BASE_W * self.supersample)
         return float(self.scale * self.supersample)
 
     @property
     def out_size(self) -> tuple[int, int]:
+        if self.width and self.height:
+            return self.width, self.height
         return BASE_W * self.scale, BASE_H * self.scale
 
 

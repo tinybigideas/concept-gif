@@ -4,10 +4,10 @@ import sys
 from pathlib import Path
 
 import pytest
+from gifinfo import gif_delays
 
 from concept_gif.planner import choose_template, clean_title, plan, plan_offline
 from concept_gif.schema import SpecError, load_spec
-from gifinfo import gif_delays
 
 ROOT = Path(__file__).resolve().parent.parent
 

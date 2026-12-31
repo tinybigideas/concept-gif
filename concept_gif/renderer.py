@@ -11,8 +11,9 @@ belong to, or runs off the canvas.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from PIL import Image, ImageDraw
 
@@ -155,7 +156,8 @@ class Canvas:
 
     def finish(self) -> Image.Image:
         w, h = self.theme.out_size
-        return self.img.convert("L").resize((w, h), Image.LANCZOS)
+        resample = getattr(Image, "Resampling", Image).LANCZOS
+        return self.img.convert("L").resize((w, h), resample)
 
 
 # ---------------------------------------------------------------------------
@@ -351,7 +353,7 @@ def draw_compare(c: Canvas, sb: Storyboard, t: float) -> None:
                 continue
             cx = x_start + T.TOKEN / 2 + j * pitch
             if lane.tone == "outline":
-                c.rrect((cx - T.TOKEN / 2, cy0 := y - T.TOKEN / 2, cx + T.TOKEN / 2, y + T.TOKEN / 2),
+                c.rrect((cx - T.TOKEN / 2, y - T.TOKEN / 2, cx + T.TOKEN / 2, y + T.TOKEN / 2),
                         fill=T.BG, outline=T.DARK, width=1.0, alpha=a * vis)
             else:
                 c.token(cx, y, TONE_FILL[lane.tone], alpha=a * vis)
@@ -648,7 +650,6 @@ def draw_compress(c: Canvas, sb: Storyboard, t: float) -> None:
     ]
 
     # Draw left (before) matrix
-    scan = ease(seg(t, 0.04, 0.30))
     for r in range(rows):
         for col in range(cols_l):
             cx0 = gx0 + col * cw + 1.0
@@ -1326,8 +1327,8 @@ def draw_backprop(c, sb, t):
         for j, (x, y) in enumerate(layer):
             tone = T.mix(T.PALE, T.INK, act_f * (0.55 + 0.45 * _hash01(li, j, 5)))
             if bwd > 0:
-                k = (2 - li) / 2
-                gb = ease(seg(bwd, max(0.0, k - 0.25), k + 0.05))
+                layer_k = (2 - li) / 2
+                gb = ease(seg(bwd, max(0.0, layer_k - 0.25), layer_k + 0.05))
                 tone = T.mix(tone, T.DARK, gb * 0.5)
             c.circle(x, y, r, fill=tone, alpha=vis)
             c.circle(x, y, r, outline=T.DARK, width=0.9, alpha=vis)
@@ -1469,6 +1470,27 @@ DRAWERS = {
 }
 
 
+def _register_v2_drawers() -> None:
+    from .systems import (
+        draw_circuit_breaker,
+        draw_edge_cache_swr,
+        draw_event_queue_worker,
+        draw_rag_pipeline,
+        draw_rsi_loop,
+    )
+
+    DRAWERS.update({
+        "edge-cache-swr": draw_edge_cache_swr,
+        "circuit-breaker": draw_circuit_breaker,
+        "rag-pipeline": draw_rag_pipeline,
+        "event-queue-worker": draw_event_queue_worker,
+        "rsi-loop": draw_rsi_loop,
+    })
+
+
+_register_v2_drawers()
+
+
 # ---------------------------------------------------------------------------
 # Layout checks
 # ---------------------------------------------------------------------------
@@ -1503,16 +1525,30 @@ def check_layout(tracked: list[Tracked]) -> list[str]:
     return sorted(set(problems))
 
 
-def render_frames(sb: Storyboard, theme: T.Theme | None = None, strict: bool = True) -> tuple[list[Image.Image], list[str]]:
-    theme = theme or T.Theme()
+def _theme_for(sb: Any, scale: int = 3, theme: T.Theme | None = None) -> T.Theme:
+    if theme is not None:
+        return theme
+    width = getattr(sb, "width", None)
+    height = getattr(sb, "height", None)
+    if getattr(sb, "template", None) == "graph" and width and height:
+        return T.Theme(scale=scale, width=int(width), height=int(height))
+    return T.Theme(scale=scale)
+
+
+def render_frames(sb: Any, theme: T.Theme | None = None, strict: bool = True) -> tuple[list[Image.Image], list[str]]:
+    theme = _theme_for(sb, theme=theme)
     n_frames = int(round(sb.fps * sb.duration))
     frames: list[Image.Image] = []
     problems: list[str] = []
     for i in range(n_frames):
         t = i / n_frames
         c = Canvas(theme)
-        draw_title(c, sb)
-        DRAWERS[sb.template](c, sb, t)
+        if getattr(sb, "template", None) == "graph":
+            from .graph_render import draw_graph_frame
+            draw_graph_frame(c, sb, t)
+        else:
+            draw_title(c, sb)
+            DRAWERS[sb.template](c, sb, t)
         problems.extend(check_layout(c.tracked))
         frames.append(c.finish())
     problems = sorted(set(problems))
@@ -1545,7 +1581,7 @@ def save_gif(frames: list[Image.Image], path: str | Path, fps: int) -> None:
     q[0].save(path, save_all=True, append_images=q[1:], duration=int(round(1000 / fps)), loop=0, optimize=False)
 
 
-def render_gif(sb: Storyboard, path: str | Path, scale: int = 3, strict: bool = True) -> list[str]:
-    frames, problems = render_frames(sb, T.Theme(scale=scale), strict=strict)
+def render_gif(sb: Any, path: str | Path, scale: int = 3, strict: bool = True) -> list[str]:
+    frames, problems = render_frames(sb, _theme_for(sb, scale=scale), strict=strict)
     save_gif(frames, path, sb.fps)
     return problems

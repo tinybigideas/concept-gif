@@ -1,0 +1,7 @@
+{
+  "title": "RSI coding loop",
+  "template": "rsi-loop",
+  "caption": "keep a diff only if it scores",
+  "fps": 20,
+  "duration": 6.0
+}

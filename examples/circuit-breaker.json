@@ -1,0 +1,7 @@
+{
+  "title": "Circuit breaker",
+  "template": "circuit-breaker",
+  "caption": "trip open, probe, then close",
+  "fps": 20,
+  "duration": 6.0
+}

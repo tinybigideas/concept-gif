@@ -1,0 +1,25 @@
+{
+  "title": "Request path",
+  "template": "graph",
+  "nodes": [
+    {"id": "client", "label": "Client", "x": 40, "y": 104},
+    {"id": "edge", "label": "Edge", "x": 132, "y": 104},
+    {"id": "origin", "label": "Origin", "x": 224, "y": 104}
+  ],
+  "edges": [
+    {"from": "client", "to": "edge"},
+    {"from": "edge", "to": "origin"}
+  ],
+  "steps": [
+    {"highlight": ["client"], "caption": "request leaves"},
+    {"packet": {"from": "client", "to": "edge"}, "highlight": ["edge"]},
+    {"packet": {"from": "edge", "to": "origin"}, "highlight": ["origin"]},
+    {"highlight": ["origin"], "caption": "origin answers"}
+  ],
+  "caption": "nodes, arrows, packets",
+  "footer": "edit labels, then render",
+  "fps": 20,
+  "duration": 6.0,
+  "width": 792,
+  "height": 594
+}
